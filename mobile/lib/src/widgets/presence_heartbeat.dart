@@ -18,9 +18,6 @@ class PresenceHeartbeat extends ConsumerStatefulWidget {
 class _PresenceHeartbeatState extends ConsumerState<PresenceHeartbeat> {
   Timer? _timer;
 
-  bool _healed = false;
-  bool _reconciled = false;
-
   @override
   void initState() {
     super.initState();
@@ -32,19 +29,9 @@ class _PresenceHeartbeatState extends ConsumerState<PresenceHeartbeat> {
     final uid = ref.read(firebaseAuthProvider).currentUser?.uid;
     if (uid == null) return;
     final repo = ref.read(userRepositoryProvider);
+    // Counters are server-authoritative (/api/social, /api/credits) — the
+    // client only stamps presence.
     repo.touchPresence(uid).catchError((_) {});
-    // One-shot repair of any negative counters (e.g. postsCount stuck at -2).
-    if (!_healed) {
-      _healed = true;
-      repo.healCounters(uid).catchError((_) {});
-    }
-    // One-shot reconciliation of follow counters against the real edges (so the
-    // signed-in user's own counts self-correct even if they never open their
-    // profile — mirrors the web Profile.jsx `heal()` on the logged-in account).
-    if (!_reconciled) {
-      _reconciled = true;
-      repo.reconcileFollowCounts(uid, myUid: uid).catchError((_) {});
-    }
   }
 
   @override

@@ -10,25 +10,31 @@ import {
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db, googleProvider, githubProvider } from '../firebase'
 
-// Only this account can see the Admin panel (PRD §9 — ADMIN role).
-// This is a CLIENT-SIDE UX check only — it hides the admin link in the UI.
-// The actual security boundary is the server: Firestore Rules and the
-// /api/adminCredits handler both check the `admin: true` custom claim set
-// via the Admin SDK. The custom claim is not directly readable from the
-// client ID token without an async `getIdTokenResult()` call, so for the
-// simple "is this user an admin" UI hint we use an email match.
-//
-// Override via VITE_ADMIN_EMAIL env var; falls back to the hardcoded default.
-export const ADMIN_EMAIL = import.meta.env.VITE_ADMIN_EMAIL || 'sampathlox@gmail.com'
-export const isAdmin = (user) =>
-  !!user?.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()
+// Platform owner UID — baked into Firestore rules, which prevent anyone
+// (including admins) from banning or demoting the owner. It is not a secret;
+// it is only used here to re-assert the owner's flags on their own profile,
+// which the rules permit exclusively for this UID.
+export const OWNER_UID = 'MQfcNaP1wwfe7v9ZOxwLtsbuRqn2'
 
-// The platform owner/founder — always verified + moderator, shown specially
-// to everyone. Detected by the admin email OR a persisted `founder` flag (the
-// flag lets other users recognise the owner from a full profile doc, since
-// post author snapshots don't carry the email).
-export const isFounder = (user) =>
-  isAdmin(user) || user?.founder === true
+// Admin access is granted via a Firebase Auth custom claim (`admin: true`)
+// set with the Admin SDK. It is checked asynchronously from the ID token —
+// never from the email, which users can choose at sign-up. Security is
+// enforced server-side (Firestore rules + API endpoints); this is only the
+// UI visibility hint.
+export async function hasAdminClaim(user) {
+  if (!user || typeof user.getIdTokenResult !== 'function') return false
+  try {
+    const result = await user.getIdTokenResult()
+    return result?.claims?.admin === true
+  } catch {
+    return false
+  }
+}
+
+// The platform owner/founder is shown specially to everyone. Detected from
+// the persisted `founder` flag (set server-side / by the protected owner
+// bootstrap), never from an email address.
+export const isFounder = (user) => user?.founder === true
 
 const avatarFor = (seed) =>
   `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(seed)}&backgroundColor=007991`
@@ -41,20 +47,37 @@ function providerOf(user) {
   return 'email'
 }
 
+// Derive a valid fallback username (3–24 chars, letters/digits/underscores).
+function defaultUsername(user) {
+  const raw = (user.email || user.uid || 'dev')
+    .split('@')[0]
+    .replace(/[^a-zA-Z0-9_]/g, '_')
+    .replace(/^_+|_+$/g, '')
+  let base = raw.slice(0, 20) || 'dev'
+  if (base.length < 3) base = `${base}dev`
+  return base.slice(0, 24)
+}
+
 // Default profile written to users/{uid} on first sign-in (PRD §8.3).
+// Must stay in sync with the `users/{uid}` create contract in firestore.rules.
 function defaultProfile(user, extra = {}) {
-  const base = (user.email || user.uid).split('@')[0]
-  return {
+  const base = defaultUsername(user)
+  const username = extra.username || base
+  const displayName = (extra.displayName || user.displayName || username).slice(0, 80)
+  const profile = {
     uid: user.uid,
-    username: extra.username || base,
-    displayName: extra.displayName || user.displayName || base,
-    // Persist lowercase so findUserUid's `where('email','==',...)` resolves
-    // accounts regardless of how the email was capitalised at signup.
+    username,
+    usernameLower: username.toLowerCase(),
+    displayName,
+    displayNameLower: displayName.toLowerCase(),
+    // Persist lowercase so lookups by email resolve regardless of capitalisation.
     email: (user.email || '').toLowerCase(),
-    bio: extra.bio || 'New on DevSocio — building things in public.',
-    avatar: user.photoURL || avatarFor(extra.username || base),
+    bio: (extra.bio || 'New on DevSocio — building things in public.').slice(0, 500),
+    avatar: user.photoURL || avatarFor(username),
+    coverUrl: '',
+    banner: '',
     devLevel: extra.devLevel || 'Builder',
-    techStack: extra.techStack || ['React'],
+    techStack: Array.isArray(extra.techStack) && extra.techStack.length ? extra.techStack : ['React'],
     provider: providerOf(user), // how they signed up (for Admin analytics)
     referredBy: extra.referredBy || null, // referrer's username (PRD §5.3)
     credits: 100, // +100 on signup (PRD §5.1)
@@ -64,22 +87,32 @@ function defaultProfile(user, extra = {}) {
     openToCollab: true,
     lookingForCofounder: false,
     links: {},
+    projects: [],
+    onboardingDone: false,
+    // Privilege flags always start false; only server-side code (Admin SDK)
+    // or the protected owner branch can elevate them.
+    verified: false,
+    founder: false,
+    topDev: false,
+    premiumTheme: null,
+    banned: false,
     createdAt: serverTimestamp(),
   }
+  if (user.uid === OWNER_UID) {
+    // Rules only allow these elevated flags when the doc UID is the owner UID.
+    profile.verified = true
+    profile.founder = true
+    profile.moderator = true
+    profile.banned = false
+  }
+  return profile
 }
 
 // Create the Firestore profile doc if it doesn't already exist.
-// Best-effort: if Firestore is unreachable (DB not created yet, blocked by an
-// extension, offline), we DON'T fail sign-in — we return a local default and
-// let the app sync the real doc once Firestore is reachable.
+// Best-effort: if Firestore is unreachable we DON'T fail sign-in — we return a
+// local default and let the live snapshot sync the real doc once reachable.
 export async function ensureProfile(user, extra = {}) {
   const fallback = defaultProfile(user, extra)
-  // The owner account is permanently verified + moderator + founder and can
-  // never be banned. We re-assert this on every login so it can't be undone.
-  const ownerFlags = isAdmin(user)
-    ? { verified: true, moderator: true, founder: true, banned: false }
-    : null
-  if (ownerFlags) Object.assign(fallback, ownerFlags)
   try {
     const ref = doc(db, 'users', user.uid)
     const snap = await getDoc(ref)
@@ -92,19 +125,32 @@ export async function ensureProfile(user, extra = {}) {
     const data = snap.data()
     const patch = { lastLoginAt: serverTimestamp() }
     if (!data.provider) patch.provider = providerOf(user)
-    if (ownerFlags) Object.assign(patch, ownerFlags) // keep owner perms enforced
-    updateDoc(ref, patch).catch(() => {})
+    if (user.uid === OWNER_UID) {
+      // Re-assert owner protection on every login (rules allow owner only).
+      patch.verified = true
+      patch.founder = true
+      patch.moderator = true
+      patch.banned = false
+    }
+    try {
+      await updateDoc(ref, patch)
+    } catch (err) {
+      // Non-fatal (e.g. offline) — still return the persisted profile.
+      // eslint-disable-next-line no-console
+      console.warn('[DevSocio] profile backfill failed:', err?.message || err)
+    }
     // Return the persisted doc (with non-sentinel patch fields) so callers
-    // never render an unresolved FieldValue sentinel. The fresh lastLoginAt
-    // arrives via the live subscribeProfile snapshot a moment later.
+    // never render an unresolved FieldValue sentinel.
     return {
       ...data,
-      ...(ownerFlags || {}),
       ...(patch.provider ? { provider: patch.provider } : {}),
+      ...(user.uid === OWNER_UID
+        ? { verified: true, founder: true, moderator: true, banned: false }
+        : {}),
     }
   } catch (err) {
     // eslint-disable-next-line no-console
-    console.warn('[DevSocio] Firestore profile unavailable, using local default:', err?.message)
+    console.warn('[DevSocio] Firestore profile unavailable, using local default:', err?.message || err)
     return fallback
   }
 }
@@ -162,7 +208,7 @@ export function authErrorMessage(err) {
   const map = {
     'auth/invalid-email': 'That email looks invalid.',
     'auth/email-already-in-use': 'An account already exists with that email.',
-    'auth/weak-password': 'Password should be at least 6 characters.',
+    'auth/weak-password': 'Password should be at least 8 characters.',
     'auth/invalid-credential': 'Incorrect email or password.',
     'auth/user-not-found': 'No account found with that email.',
     'auth/wrong-password': 'Incorrect password.',

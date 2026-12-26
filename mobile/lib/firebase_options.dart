@@ -44,12 +44,33 @@ class DefaultFirebaseOptions {
     storageBucket: 'devsocio-8f0c0.firebasestorage.app',
   );
 
-  // iOS not yet registered — reuse the Android app values so the Dart code
-  // compiles. Register an iOS app + GoogleService-Info.plist before iOS builds.
+  // ---------------------------------------------------------------------------
+  // iOS IS NOT YET REGISTERED in the Firebase project.
+  //
+  // Do NOT reuse the Android appId here (it is rejected by Firebase on iOS).
+  // Register an iOS app in Firebase Console (Project settings > Add app > iOS)
+  // with bundle id `com.devsocio.devsocio`, download GoogleService-Info.plist
+  // into ios/Runner/, and either:
+  //   1. run `flutterfire configure` (recommended, regenerates this file), or
+  //   2. pass the iOS values at build time:
+  //        --dart-define=FIREBASE_IOS_API_KEY=...
+  //        --dart-define=FIREBASE_IOS_APP_ID=1:340656300838:ios:...
+  //        --dart-define=FIREBASE_IOS_SENDER_ID=340656300838
+  //
+  // These are intentionally empty placeholders until that is done.
+  // ---------------------------------------------------------------------------
+  static const String _iosApiKey =
+      String.fromEnvironment('FIREBASE_IOS_API_KEY', defaultValue: '');
+  static const String _iosAppId =
+      String.fromEnvironment('FIREBASE_IOS_APP_ID', defaultValue: '');
+  static const String _iosSenderId = String.fromEnvironment(
+      'FIREBASE_IOS_SENDER_ID',
+      defaultValue: '340656300838');
+
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyDUtaGvYM6nZVcA28hx0zK3QeYfjMG7joA',
-    appId: '1:340656300838:android:2e307ebcc171971d1057e7',
-    messagingSenderId: '340656300838',
+    apiKey: _iosApiKey,
+    appId: _iosAppId,
+    messagingSenderId: _iosSenderId,
     projectId: 'devsocio-8f0c0',
     storageBucket: 'devsocio-8f0c0.firebasestorage.app',
     iosBundleId: 'com.devsocio.devsocio',

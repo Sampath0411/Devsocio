@@ -15,32 +15,64 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 /// Initialize FCM: request permissions, set up handlers, and save the token
 /// to the user's Firestore document. Call once at app startup after Firebase
-/// is initialized.
+/// is initialized. Best-effort: never throws.
 Future<void> initFcm() async {
-  final messaging = FirebaseMessaging.instance;
+  try {
+    final messaging = FirebaseMessaging.instance;
 
-  // Register background handler (returns void, not a Future).
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+    // Register background handler (returns void, not a Future).
+    FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler);
 
-  // Request notification permissions (iOS + Android 13+).
-  final settings = await messaging.requestPermission(
-    alert: true,
-    badge: true,
-    sound: true,
-    provisional: false,
-  );
+    // Request notification permissions (iOS + Android 13+ POST_NOTIFICATIONS).
+    final settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+      provisional: false,
+    );
 
-  if (settings.authorizationStatus == AuthorizationStatus.authorized ||
-      settings.authorizationStatus == AuthorizationStatus.provisional) {
-    debugPrint('FCM: notification permission granted');
-  } else {
-    debugPrint('FCM: notification permission denied');
+    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional) {
+      debugPrint('FCM: notification permission granted');
+    } else if (settings.authorizationStatus == AuthorizationStatus.denied) {
+      debugPrint('FCM: notification permission denied');
+    } else {
+      debugPrint('FCM: notification permission not determined');
+    }
+
+    // Get FCM token.
+    final token = await messaging.getToken();
+    if (token != null) {
+      debugPrint('FCM token: $token');
+    }
+  } catch (e) {
+    debugPrint('FCM init skipped: $e');
   }
+}
 
-  // Get FCM token.
-  final token = await messaging.getToken();
-  if (token != null) {
-    debugPrint('FCM token: $token');
+/// Ask again for notification permission (e.g. from Settings). On Android/iOS
+/// where the OS no longer shows the prompt after denial, opens app settings.
+Future<bool> requestNotificationPermission() async {
+  try {
+    final messaging = FirebaseMessaging.instance;
+    final settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional) {
+      return true;
+    }
+    if (settings.authorizationStatus == AuthorizationStatus.denied) {
+      try {
+        await messaging.openAppSettings();
+      } catch (_) {}
+    }
+    return false;
+  } catch (_) {
+    return false;
   }
 }
 
@@ -59,9 +91,13 @@ Future<void> saveFcmToken(String uid, String? token) async {
 
 /// Listen to FCM token refreshes and update Firestore.
 void listenTokenRefreshes(String uid) {
-  FirebaseMessaging.instance.onTokenRefresh.listen((token) {
-    saveFcmToken(uid, token);
-  });
+  try {
+    FirebaseMessaging.instance.onTokenRefresh.listen((token) {
+      saveFcmToken(uid, token);
+    });
+  } catch (_) {
+    // Best-effort.
+  }
 }
 
 /// A widget that sets up FCM listeners and handles notification routing.
@@ -81,30 +117,34 @@ class _FcmHandlerState extends State<FcmHandler> {
     _setup();
   }
 
-  void _setup() async {
-    final messaging = FirebaseMessaging.instance;
+  Future<void> _setup() async {
+    try {
+      final messaging = FirebaseMessaging.instance;
 
-    // Handle notification that opened the app from terminated state.
-    final initialMessage = await messaging.getInitialMessage();
-    if (initialMessage != null && mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _handleNotification(initialMessage.data);
-      });
-    }
-
-    // Handle notification tapped while app is in background.
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
-      if (mounted) {
+      // Handle notification that opened the app from terminated state.
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null && mounted) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _handleNotification(message.data);
+          if (mounted) _handleNotification(initialMessage.data);
         });
       }
-    });
 
-    // Handle notifications received while app is in foreground.
-    FirebaseMessaging.onMessage.listen((message) {
-      debugPrint('FCM foreground: ${message.notification?.title}');
-    });
+      // Handle notification tapped while app is in background.
+      FirebaseMessaging.onMessageOpenedApp.listen((message) {
+        if (mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _handleNotification(message.data);
+          });
+        }
+      });
+
+      // Handle notifications received while app is in foreground.
+      FirebaseMessaging.onMessage.listen((message) {
+        debugPrint('FCM foreground: ${message.notification?.title}');
+      });
+    } catch (_) {
+      // FCM unavailable (e.g. missing platform config) — never crash startup.
+    }
   }
 
   void _handleNotification(Map<String, dynamic> data) {
@@ -114,7 +154,7 @@ class _FcmHandlerState extends State<FcmHandler> {
     final actorUid = data['actorUid'] as String?;
     final route = data['route'] as String?;
 
-    if (route != null) {
+    if (route != null && route.startsWith('/')) {
       context.go(route);
     } else if (postId != null) {
       context.go('/post/$postId');
@@ -134,5 +174,3 @@ class _FcmHandlerState extends State<FcmHandler> {
   @override
   Widget build(BuildContext context) => widget.child;
 }
-
-

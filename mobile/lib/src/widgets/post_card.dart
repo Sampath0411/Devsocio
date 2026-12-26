@@ -5,9 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../core/admin_claims.dart';
 import '../core/constants.dart';
+import '../core/env.dart';
 import '../core/theme.dart';
 import '../data/ai_client.dart';
+import '../data/api_error.dart';
 import '../data/post_repository.dart';
 import '../data/social_repository.dart';
 import '../data/user_repository.dart';
@@ -63,7 +66,7 @@ class _PostCardState extends ConsumerState<PostCard>
 
   void _share(BuildContext context) {
     final shareText = '${post.type}: ${post.content.length > 200 ? '${post.content.substring(0, 200)}…' : post.content}\n\nShared from DevSocio';
-    final link = 'https://devsocio.app/post/${post.postId}';
+    final link = Env.postUrl(post.postId);
     SharePlus.instance.share(
       ShareParams(text: '$shareText\n$link'),
     );
@@ -75,7 +78,15 @@ class _PostCardState extends ConsumerState<PostCard>
     // Animate
     _likeController.forward().then((_) => _likeController.reverse());
 
-    await repo.setLike(post.postId, me.uid, !currentlyLiked);
+    try {
+      await repo.setLike(post.postId, me.uid, !currentlyLiked);
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not update like.'),
+            error: true);
+      }
+      return;
+    }
     if (!currentlyLiked && post.authorUid != me.uid) {
       ref.read(socialRepositoryProvider).pushNotification(post.authorUid, {
         'type': 'like',
@@ -101,20 +112,32 @@ class _PostCardState extends ConsumerState<PostCard>
   }
 
   Future<void> _report(AppUser me) async {
-    await ref.read(socialRepositoryProvider).reportContent({
-      'reporterUid': me.uid,
-      'type': 'post',
-      'targetId': post.postId,
-      'targetAuthorUid': post.authorUid,
-      'reason': 'reported',
-      'description': '',
-    });
-    if (mounted) showToast(context, 'Report submitted. Thanks.');
+    try {
+      await ref.read(socialRepositoryProvider).reportContent({
+        'targetType': 'post',
+        'targetId': post.postId,
+        'reason': 'Reported post',
+        'details': 'Reported from the feed',
+      });
+      if (mounted) showToast(context, 'Report submitted. Thanks.');
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not submit report.'),
+            error: true);
+      }
+    }
   }
 
   Future<void> _delete() async {
-    await ref.read(postRepositoryProvider).deletePost(post.postId);
-    if (mounted) showToast(context, 'Post deleted.');
+    try {
+      await ref.read(postRepositoryProvider).deletePost(post.postId);
+      if (mounted) showToast(context, 'Post deleted.');
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not delete post.'),
+            error: true);
+      }
+    }
   }
 
   @override
@@ -128,7 +151,7 @@ class _PostCardState extends ConsumerState<PostCard>
     final saved = saves.contains(post.postId);
     final isFollowing = following.contains(post.authorUid);
     final isMine = me?.uid == post.authorUid;
-    final canModerate = isMine || (me?.isAdmin ?? false);
+    final canModerate = isMine || isAdminClaim(ref);
     final pt = postTypeFor(post.type);
 
     return Card(
@@ -186,16 +209,29 @@ class _PostCardState extends ConsumerState<PostCard>
                   if (me != null && !isMine && !isFollowing)
                     TextButton(
                       onPressed: () async {
-                        await ref
-                            .read(userRepositoryProvider)
-                            .setFollow(me.uid, post.authorUid, true);
-                        ref.read(socialRepositoryProvider)
-                            .pushNotification(post.authorUid, {
-                          'type': 'follow',
-                          'actorUid': me.uid,
-                          'actor': me.asAuthor.toMap(),
-                          'text': 'started following you',
-                        }).catchError((_) {});
+                        try {
+                          final res = await ref
+                              .read(userRepositoryProvider)
+                              .setFollow(post.authorUid, true);
+                          if (res.following) {
+                            ref
+                                .read(socialRepositoryProvider)
+                                .pushNotification(post.authorUid, {
+                              'type': 'follow',
+                              'actorUid': me.uid,
+                              'actor': me.asAuthor.toMap(),
+                              'text': 'started following you',
+                            });
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            showToast(
+                                context,
+                                friendlyError(e,
+                                    fallback: 'Could not follow right now.'),
+                                error: true);
+                          }
+                        }
                       },
                       child: const Text('Follow'),
                     ),                  PopupMenuButton<String>(

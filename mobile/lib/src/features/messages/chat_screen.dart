@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/firebase_providers.dart';
 import '../../data/message_repository.dart';
 import '../../data/user_repository.dart';
@@ -128,7 +129,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (mounted) {
         _input.text = text;
         setState(() => _replyToMessage = replyMsg);
-        showToast(context, 'Could not send: $e', error: true);
+        showToast(context, friendlyError(e, fallback: 'Could not send message.'),
+            error: true);
       }
     }
   }
@@ -163,11 +165,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
     final me_ = me;
     if (target != null && mounted && me_ != null) {
-      await ref
-          .read(messageRepositoryProvider)
-          .forwardMessage(me_, target.uid, m.text);
-      if (mounted) {
-        showToast(context, 'Forwarded to ${target.displayName}');
+      try {
+        await ref
+            .read(messageRepositoryProvider)
+            .forwardMessage(me_, target.uid, m.text);
+        if (mounted) {
+          showToast(context, 'Forwarded to ${target.displayName}');
+        }
+      } catch (e) {
+        if (mounted) {
+          showToast(context, friendlyError(e, fallback: 'Could not forward.'),
+              error: true);
+        }
       }
     }
   }
@@ -193,16 +202,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ),
     );
     if (confirm == true && context.mounted) {
-      await ref
-          .read(messageRepositoryProvider)
-          .unsendMessage(_cid, m.id);
+      try {
+        await ref
+            .read(messageRepositoryProvider)
+            .unsendMessage(_cid, m.id);
+      } catch (e) {
+        if (context.mounted) {
+          showToast(context, friendlyError(e, fallback: 'Could not unsend.'),
+              error: true);
+        }
+      }
     }
   }
 
   Future<void> _onReact(String cid, String messageId, String emoji) async {
-    await ref
-        .read(messageRepositoryProvider)
-        .reactToMessage(cid, messageId, _myUid, emoji);
+    try {
+      await ref
+          .read(messageRepositoryProvider)
+          .reactToMessage(cid, messageId, _myUid, emoji);
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not react.'),
+            error: true);
+      }
+    }
   }
 
   @override
@@ -1098,18 +1121,44 @@ class _TypingDotState extends State<_TypingDot>
 // ─────────────────────────────────────────────
 // COLLAB BANNER (unchanged)
 // ─────────────────────────────────────────────
-class _CollabBanner extends ConsumerWidget {
+class _CollabBanner extends ConsumerStatefulWidget {
   final String cid;
   final String myUid;
   const _CollabBanner({required this.cid, required this.myUid});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final convo = ref.watch(conversationProvider(cid)).value;
+  ConsumerState<_CollabBanner> createState() => _CollabBannerState();
+}
+
+class _CollabBannerState extends ConsumerState<_CollabBanner> {
+  bool _accepting = false;
+
+  Future<void> _accept() async {
+    if (_accepting) return;
+    setState(() => _accepting = true);
+    try {
+      await ref.read(messageRepositoryProvider).acceptCollab(widget.cid);
+      if (mounted) showToast(context, 'Collab accepted — +40 credits 🎉');
+    } catch (e) {
+      if (mounted) {
+        showToast(context,
+            friendlyError(e, fallback: 'Could not accept the collab request.'),
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _accepting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final convo = ref.watch(conversationProvider(widget.cid)).value;
     if (convo == null || !convo.isCollab || convo.collabAccepted) {
       return const SizedBox.shrink();
     }
-    final iAmInitiator = convo.lastFrom == myUid;
+    final iAmInitiator = convo.collabFrom != null
+        ? convo.collabFrom == widget.myUid
+        : convo.lastFrom == widget.myUid;
     if (iAmInitiator) {
       return Container(
         width: double.infinity,
@@ -1137,12 +1186,17 @@ class _CollabBanner extends ConsumerWidget {
           const SizedBox(width: 8),
           const Expanded(child: Text('Collab request')),
           ElevatedButton(
-            onPressed: () =>
-                ref.read(messageRepositoryProvider).acceptCollab(cid),
+            onPressed: _accepting ? null : _accept,
             style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.success,
                 padding: const EdgeInsets.symmetric(horizontal: 16)),
-            child: const Text('Accept'),
+            child: _accepting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: Colors.white))
+                : const Text('Accept'),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore'
 import { useToast } from './Toast'
 import { Bot, Send, Sparkles, Check, X, ShieldAlert, Trash2 } from './icons'
 import { askAgent, describeAction, executeAction } from '../lib/agentClient'
+import { errMessage } from '../lib/api'
 
 const STORAGE_KEY = 'devsocio_admin_copilot_chat_v1'
 
@@ -114,7 +115,7 @@ export default function AdminAgentChat({ height = 460 }) {
       // Contextual follow-ups from the agent; fall back to a fresh shuffle.
       setSuggestions(suggestions && suggestions.length ? suggestions : shufflePick(SUGGESTION_POOL, 4))
     } catch (err) {
-      setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${err.message}` }])
+      setMessages((m) => [...m, { role: 'assistant', content: `⚠️ ${errMessage(err, 'The Copilot is unavailable right now.')}` }])
     } finally {
       setLoading(false)
     }
@@ -128,7 +129,7 @@ export default function AdminAgentChat({ height = 460 }) {
       setPending((p) => p.filter((a) => a.id !== action.id))
       setMessages((m) => [...m, { role: 'user', content: `✅ Approved and executed: ${result}` }])
     } catch (err) {
-      toast(err.message || 'Action failed', { tone: 'warning' })
+      toast(errMessage(err, 'Action failed'), { tone: 'warning' })
     } finally {
       setBusyAction(false)
     }

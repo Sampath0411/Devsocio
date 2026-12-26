@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/env.dart';
-import '../models/app_user.dart';
+import 'api_error.dart';
 import 'firebase_providers.dart';
 import 'post_repository.dart';
 import 'social_repository.dart';
@@ -27,9 +27,13 @@ class AgentReply {
   const AgentReply(this.reply, this.proposedActions, this.suggestions);
 }
 
-/// Client bridge to the Admin Copilot backend (api/agent.js). Proposed actions
-/// are NOT auto-run — the UI approves each, then executeAction() performs it via
-/// the same repositories the admin already uses (Firestore rules permit admin).
+/// Client bridge to the Admin Copilot backend (api/agent.js).
+///
+/// Every call goes through the authenticated Vercel proxy with the admin's
+/// Firebase ID token — no provider API key and no direct LLM path exists in
+/// the app. The server verifies the `admin` custom claim. Proposed actions are
+/// NOT auto-run: the UI approves each, then executeAction() performs it via
+/// the repositories (rules + admin claim enforced on every write).
 class AgentClient {
   final FirebaseAuth _auth;
   final SocialRepository _social;
@@ -37,117 +41,82 @@ class AgentClient {
   final PostRepository _posts;
   AgentClient(this._auth, this._social, this._users, this._posts);
 
-  Future<AgentReply> ask(
-      List<Map<String, String>> messages, AppUser admin) async {
+  Future<AgentReply> ask(List<Map<String, String>> messages) async {
     final user = _auth.currentUser;
-    if (user == null) throw Exception('Not signed in');
-
-    // Direct OpenRouter call if key is available
-    if (Env.openRouterKey.isNotEmpty) {
-      return _askDirect(messages, admin);
+    if (user == null) {
+      throw const ApiException(
+        statusCode: 401,
+        code: 'unauthenticated',
+        message: 'Please sign in to continue.',
+      );
     }
+    late String token;
+    try {
+      token = await user.getIdToken();
+    } catch (_) {
+      throw const ApiException(
+        statusCode: 401,
+        code: 'unauthenticated',
+        message: 'Your session expired. Please sign in again.',
+      );
+    }
+    // Only user/assistant turns with bounded content are sent — never a
+    // client-supplied system prompt or admin profile fields.
+    final clean = messages
+        .where((m) =>
+            (m['role'] == 'user' || m['role'] == 'assistant') &&
+            (m['content'] ?? '').toString().trim().isNotEmpty)
+        .map((m) => {
+              'role': m['role'],
+              'content': m['content'].toString().substring(
+                  0,
+                  m['content'].toString().length > 4000
+                      ? 4000
+                      : m['content'].toString().length),
+            })
+        .toList();
 
-    // Fallback to Vercel proxy
-    final token = await user.getIdToken();
-    final res = await http.post(
-      Uri.parse(Env.agentUrl),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'messages': messages,
-        'admin': {
-          'uid': admin.uid,
-          'username': admin.username,
-          'displayName': admin.displayName,
-          'email': admin.email,
-          'credits': admin.credits,
-        },
-      }),
-    );
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    if (res.statusCode != 200) {
-      throw Exception(data['error'] ?? 'Agent request failed (${res.statusCode})');
+    late http.Response res;
+    try {
+      res = await http
+          .post(
+            Uri.parse(Env.agentUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({'messages': clean}),
+          )
+          .timeout(const Duration(seconds: 90));
+    } catch (_) {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'network_error',
+        message: 'Network error — check your connection and try again.',
+      );
+    }
+    Map<String, dynamic>? data;
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } catch (_) {
+      // handled below
+    }
+    if (res.statusCode != 200 || data == null) {
+      throw apiExceptionFrom(
+        res.statusCode == 200 ? 500 : res.statusCode,
+        res.body,
+        fallback: 'Agent request failed. Please try again.',
+      );
     }
     return AgentReply(
       (data['reply'] ?? '(no response)') as String,
       ((data['proposedActions'] ?? const []) as List)
-          .map((e) => AgentAction.fromMap(Map<String, dynamic>.from(e as Map)))
+          .whereType<Map>()
+          .map((e) => AgentAction.fromMap(Map<String, dynamic>.from(e)))
           .toList(),
       List<String>.from((data['suggestions'] ?? const []) as List),
     );
-  }
-
-  /// Direct OpenRouter call for admin copilot with tool-use prompting.
-  Future<AgentReply> _askDirect(
-      List<Map<String, String>> messages, AppUser admin) async {
-    final systemPrompt = {
-      'role': 'system',
-      'content':
-          'You are the DevSocio Admin Copilot. You help admins manage the platform. '
-          'You can propose actions like deleting posts, resolving reports, setting user flags, '
-          'and adjusting credits. Respond with JSON containing: '
-          '{"reply":"your message","proposedActions":[{"name":"action_name","args":{...}}], '
-          '"suggestions":["follow-up question 1","follow-up question 2"]}. '
-          'If no action is needed, return an empty proposedActions array. '
-          'Action names: delete_post(postId), resolve_report(reportId,status), '
-          'set_user_flag(uid,field,value), change_credits(uid,delta), '
-          'set_credits(uid,value), resolve_error(errorId).',
-    };
-
-    final allMessages = [systemPrompt, ...messages];
-
-    final res = await http.post(
-      Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${Env.openRouterKey}',
-        'HTTP-Referer': 'https://devsocio.vercel.app',
-        'X-Title': 'DevSocio Admin Copilot',
-      },
-      body: jsonEncode({
-        'model': 'deepseek/deepseek-chat-v3-0324:free',
-        'messages': allMessages,
-        'temperature': 0.3,
-        'max_tokens': 800,
-      }),
-    );
-
-    if (res.statusCode != 200) {
-      throw Exception('Agent request failed (${res.statusCode}): ${res.body}');
-    }
-
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final choices = data['choices'] as List?;
-    if (choices == null || choices.isEmpty) throw Exception('Empty agent response');
-
-    final content = choices[0]['message']?['content'] as String? ?? '';
-
-    // Try to parse as JSON
-    try {
-      final parsed = _extractJson(content);
-      return AgentReply(
-        (parsed['reply'] ?? content) as String,
-        ((parsed['proposedActions'] ?? const []) as List)
-            .map((e) => AgentAction.fromMap(Map<String, dynamic>.from(e as Map)))
-            .toList(),
-        List<String>.from((parsed['suggestions'] ?? const []) as List),
-      );
-    } catch (_) {
-      // If not JSON, return as plain text reply
-      return AgentReply(content, const [], const []);
-    }
-  }
-
-  Map<String, dynamic> _extractJson(String text) {
-    final fenced =
-        RegExp(r'```(?:json)?\s*([\s\S]*?)```', caseSensitive: false)
-            .firstMatch(text);
-    final candidate = (fenced != null ? fenced.group(1)! : text).trim();
-    final start = candidate.indexOf(RegExp(r'[\[{]'));
-    if (start == -1) throw Exception('No JSON found');
-    return jsonDecode(candidate.substring(start)) as Map<String, dynamic>;
   }
 
   String describe(AgentAction a) {
@@ -183,15 +152,17 @@ class AgentClient {
         return 'Report resolved.';
       case 'set_user_flag':
         final uid = await _resolveUid(args['uid']?.toString() ?? '');
-        await _users.setFlag(uid, args['field'] as String, args['value'] == true);
+        await _users.adminSetFlag(
+            uid, args['field'] as String, args['value'] == true);
         return 'Flag updated.';
       case 'change_credits':
         final uid = await _resolveUid(args['uid']?.toString() ?? '');
-        await _users.changeCredits(uid, (args['delta'] as num).toInt());
+        await _users.adminAdjustCredits(
+            uid, (args['delta'] as num?)?.toInt() ?? 0);
         return 'Credits changed.';
       case 'set_credits':
         final uid = await _resolveUid(args['uid']?.toString() ?? '');
-        await _users.setCredits(uid, (args['value'] as num).toInt());
+        await _users.adminSetCredits(uid, (args['value'] as num?)?.toInt() ?? 0);
         return 'Credits set.';
       case 'resolve_error':
         await _social.resolveError(args['errorId'] as String);
@@ -201,7 +172,7 @@ class AgentClient {
     }
   }
 
-  /// Resolve a uid / username / email to a uid (mirrors findUserUid).
+  /// Resolve a uid / username to a uid (mirrors findUserUid).
   Future<String> _resolveUid(String idOrName) async {
     final key = idOrName.trim();
     if (key.isEmpty) throw Exception('No user specified.');
@@ -209,7 +180,8 @@ class AgentClient {
     if (direct != null) return key;
     final byName = await _users.fetchByUsername(key);
     if (byName != null) return byName.uid;
-    throw Exception('Could not find user "$idOrName". Ask the Copilot to look them up first.');
+    throw Exception(
+        'Could not find user "$idOrName". Ask the Copilot to look them up first.');
   }
 }
 

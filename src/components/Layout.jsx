@@ -3,7 +3,7 @@ import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useStore } from '../store/useStore'
 import { useToast } from './Toast'
-import { logout as fbLogout, isAdmin } from '../lib/auth'
+import { logout as fbLogout } from '../lib/auth'
 import { subscribeUnreadCount } from '../lib/db'
 import { formatNum } from '../lib/time'
 import { Avatar } from './ui'
@@ -13,13 +13,33 @@ import {
   User, Coins, Settings, LogOut, ShieldAlert, UserPlus,
 } from './icons'
 
-// Live unread-notifications count for the signed-in user.
+// Live unread-notifications count for the signed-in user. A single
+// subscription is shared by the desktop and mobile navs (both render at once)
+// so the query isn't duplicated.
+let unreadSub = null
+let unreadUid = null
+let unreadValue = 0
+const unreadListeners = new Set()
 function useUnreadCount() {
   const firebaseUser = useStore((s) => s.firebaseUser)
-  const [n, setN] = useState(0)
+  const [n, setN] = useState(unreadValue)
   useEffect(() => {
-    if (!firebaseUser) return undefined
-    return subscribeUnreadCount(firebaseUser.uid, setN)
+    const uid = firebaseUser?.uid
+    if (!uid) { setN(0); return undefined }
+    const listener = (v) => setN(v)
+    unreadListeners.add(listener)
+    if (unreadUid !== uid) {
+      unreadSub?.()
+      unreadUid = uid
+      unreadValue = 0
+      unreadSub = subscribeUnreadCount(uid, (v) => {
+        unreadValue = v
+        for (const fn of unreadListeners) fn(v)
+      })
+    } else {
+      setN(unreadValue)
+    }
+    return () => { unreadListeners.delete(listener) }
   }, [firebaseUser])
   return n
 }
@@ -49,7 +69,7 @@ const NAV = [
 
 // Avatar button + dropdown
 function ProfileMenu() {
-  const { user, firebaseUser, clearAuth } = useStore()
+  const { user, firebaseUser, clearAuth, isAdmin } = useStore()
   const toast = useToast()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -131,7 +151,7 @@ function ProfileMenu() {
             <Link to="/settings" onClick={() => setOpen(false)} className={item}>
               <Settings size={16} /> Settings
             </Link>
-            {isAdmin(firebaseUser) && (
+            {isAdmin && (
               <Link to="/admin" onClick={() => setOpen(false)} className={item}>
                 <ShieldAlert size={16} /> Admin panel
               </Link>
@@ -313,12 +333,15 @@ function RightPanel() {
           <ul className="space-y-2">
             {trending.map((h, i) => (
               <li key={h.tag} className="flex items-center justify-between text-sm">
-                <span className="flex items-center gap-2">
+                <Link
+                  to={`/explore?tag=${encodeURIComponent(h.tag)}`}
+                  className="flex items-center gap-2"
+                >
                   <span className="text-xs font-bold text-text-muted w-4">{i + 1}</span>
-                  <span className="font-medium text-primary hover:text-primary-soft cursor-pointer transition-colors">
+                  <span className="font-medium text-primary hover:text-primary-soft transition-colors">
                     {h.tag}
                   </span>
-                </span>
+                </Link>
                 <span className="text-xs text-text-muted">{h.posts} posts</span>
               </li>
             ))}

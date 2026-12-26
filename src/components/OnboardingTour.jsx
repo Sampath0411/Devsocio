@@ -48,7 +48,7 @@ const STEPS = [
     Icon: Compass,
     color: '#60A5FA',
     title: 'Explore & Discover',
-    desc: 'Find developers by tech stack, collab status, or trending topics. Search 1,200+ developers worldwide.',
+    desc: 'Find developers by tech stack, collab status, or trending topics — and discover posts by tag.',
     hint: '🔍 Filter by React, Python, Go and 15+ stacks',
     route: '/explore',
   },

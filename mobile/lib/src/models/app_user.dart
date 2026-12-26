@@ -53,11 +53,13 @@ class AppUser {
   final bool moderator;
   final bool banned;
   final bool founder;
+  final bool topDev;
   final String provider;
   final String? referredBy;
   final int loginStreak;
   final int longestStreak;
   final bool onboardingDone;
+  final Map<String, dynamic> preferences;
   final dynamic lastActiveAt;
   final Map<String, dynamic> raw;
 
@@ -81,18 +83,28 @@ class AppUser {
     required this.moderator,
     required this.banned,
     required this.founder,
+    required this.topDev,
     required this.provider,
     required this.referredBy,
     required this.loginStreak,
     required this.longestStreak,
     required this.onboardingDone,
+    required this.preferences,
     required this.lastActiveAt,
     required this.raw,
   });
 
   bool get isOnline => isOnlineFrom(lastActiveAt);
-  bool get isAdmin =>
-      founder || email.toLowerCase() == 'sampathlox@gmail.com';
+
+  /// Founder badge is DISPLAY ONLY. Never use it for admin gating — admin is
+  /// determined solely by the Firebase ID token `admin` custom claim.
+  bool get hasFounderBadge => founder;
+
+  /// Privacy/notification preferences (stored under `users/{uid}.preferences`).
+  bool prefBool(String key, bool fallback) {
+    final v = preferences[key];
+    return v is bool ? v : fallback;
+  }
 
   AuthorRef get asAuthor => AuthorRef(
         uid: uid,
@@ -122,11 +134,15 @@ class AppUser {
       moderator: (m['moderator'] ?? false) as bool,
       banned: (m['banned'] ?? false) as bool,
       founder: (m['founder'] ?? false) as bool,
+      topDev: (m['topDev'] ?? false) as bool,
       provider: (m['provider'] ?? 'email') as String,
       referredBy: m['referredBy'] as String?,
       loginStreak: ((m['loginStreak'] ?? 0) as num).toInt(),
       longestStreak: ((m['longestStreak'] ?? 0) as num).toInt(),
       onboardingDone: (m['onboardingDone'] ?? false) as bool,
+      preferences: m['preferences'] is Map
+          ? Map<String, dynamic>.from(m['preferences'] as Map)
+          : const {},
       lastActiveAt: m['lastActiveAt'],
       raw: m,
     );

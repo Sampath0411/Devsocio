@@ -2,11 +2,58 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_user.dart';
+import 'credits_api.dart';
 import 'firebase_providers.dart';
+import 'social_api.dart';
+
+/// Profile fields the signed-in owner may write from the client.
+/// Privilege and counter fields (credits, followersCount, followingCount,
+/// postsCount, verified, founder, moderator, banned, topDev, premiumTheme,
+/// referredBy, referral*, postReward*, profileBonusPaid, ...) are NOT allowed.
+const kEditableProfileFields = <String>{
+  'displayName',
+  'displayNameLower',
+  'username',
+  'usernameLower',
+  'bio',
+  'avatar',
+  'coverUrl',
+  'banner',
+  'techStack',
+  'links',
+  'projects',
+  'openToCollab',
+  'lookingForCofounder',
+  'devLevel',
+  'updatedAt',
+  'lastLoginAt',
+  'lastActiveAt',
+  'onboardingDone',
+  'provider',
+  'fcmToken',
+  'preferences',
+};
+
+/// Preferences persisted under `users/{uid}.preferences`.
+const kEditablePreferenceKeys = <String>{
+  'showOnline',
+  'allowDMs',
+  'publicProfile',
+  'emailNotifs',
+};
+
+/// Privilege fields the admin endpoint (/api/adminCredits) may change.
+const _kAdminFlagFields = <String>{
+  'verified',
+  'moderator',
+  'banned',
+};
 
 class UserRepository {
   final FirebaseFirestore _db;
-  UserRepository(this._db);
+  final SocialApi _social;
+  final AdminApi _admin;
+  UserRepository(this._db, this._social, this._admin);
 
   CollectionReference<Map<String, dynamic>> get _users =>
       _db.collection('users');
@@ -20,8 +67,18 @@ class UserRepository {
           s.docs.map((d) => AppUser.fromMap({'uid': d.id, ...d.data()})).toList());
 
   Future<AppUser?> fetchByUsername(String username) async {
+    final clean = username.trim();
+    // Prefer canonical lowercase-indexed query, fall back to legacy `username`.
+    final lowerSnap = await _users
+        .where('usernameLower', isEqualTo: clean.toLowerCase())
+        .limit(1)
+        .get();
+    if (lowerSnap.docs.isNotEmpty) {
+      final d = lowerSnap.docs.first;
+      return AppUser.fromMap({'uid': d.id, ...d.data()});
+    }
     final snap =
-        await _users.where('username', isEqualTo: username).limit(1).get();
+        await _users.where('username', isEqualTo: clean).limit(1).get();
     if (snap.docs.isEmpty) return null;
     final d = snap.docs.first;
     return AppUser.fromMap({'uid': d.id, ...d.data()});
@@ -32,70 +89,83 @@ class UserRepository {
     return d.exists ? AppUser.fromMap({'uid': uid, ...?d.data()}) : null;
   }
 
-  Future<void> updateProfile(String uid, Map<String, dynamic> fields) =>
-      _users.doc(uid).update(fields);
+  /// Whitelist-filtered profile update. Unknown/protected keys are dropped so
+  /// a non-admin can never write credits, counters, or privilege flags.
+  Future<void> updateProfile(String uid, Map<String, dynamic> fields) async {
+    final clean = <String, dynamic>{};
+    for (final entry in fields.entries) {
+      final key = entry.key;
+      if (key == 'preferences') {
+        if (entry.value is Map) {
+          clean['preferences'] = Map<String, dynamic>.from(entry.value as Map);
+        }
+        continue;
+      }
+      if (!kEditableProfileFields.contains(key)) continue;
+      clean[key] = entry.value;
+    }
+    if (clean.isEmpty) return;
 
-  Future<void> changeCredits(String uid, int delta) =>
-      _users.doc(uid).update({'credits': FieldValue.increment(delta)});
+    // Keep lowercase mirrors in sync whenever name fields change.
+    if (clean.containsKey('displayName') &&
+        !clean.containsKey('displayNameLower')) {
+      clean['displayNameLower'] =
+          (clean['displayName']?.toString() ?? '').trim().toLowerCase();
+    }
+    if (clean.containsKey('username') && !clean.containsKey('usernameLower')) {
+      clean['usernameLower'] =
+          (clean['username']?.toString() ?? '').trim().toLowerCase();
+    }
+    clean['updatedAt'] = FieldValue.serverTimestamp();
+    await _users.doc(uid).update(clean);
+  }
 
-  Future<void> setCredits(String uid, int value) =>
-      _users.doc(uid).update({'credits': value < 0 ? 0 : value});
-
-  Future<void> setFlag(String uid, String field, dynamic value) =>
-      _users.doc(uid).update({field: value});
+  /// Merge a single key into the `preferences` map atomically.
+  Future<void> setPreference(String uid, String key, bool value) async {
+    if (!kEditablePreferenceKeys.contains(key)) {
+      throw ArgumentError.value(key, 'key', 'Unsupported preference');
+    }
+    final ref = _users.doc(uid);
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      final data = snap.data() ?? const <String, dynamic>{};
+      final current = data['preferences'] is Map
+          ? Map<String, dynamic>.from(data['preferences'] as Map)
+          : <String, dynamic>{};
+      current[key] = value;
+      tx.update(ref, {
+        'preferences': current,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 
   Future<void> touchPresence(String uid) =>
-      _users.doc(uid).update({'lastActiveAt': FieldValue.serverTimestamp()});
+      updateProfile(uid, {'lastActiveAt': FieldValue.serverTimestamp()});
 
   Future<void> markOnboardingDone(String uid) =>
-      _users.doc(uid).update({'onboardingDone': true});
+      updateProfile(uid, {'onboardingDone': true});
 
-  /// One-shot repair: reset any negative denormalised counters to 0.
-  /// (Fixes accounts whose postsCount went negative before the clamp fix.)
-  Future<void> healCounters(String uid) async {
-    final snap = await _users.doc(uid).get();
-    final d = snap.data();
-    if (d == null) return;
-    final fix = <String, dynamic>{};
-    for (final f in ['postsCount', 'followersCount', 'followingCount', 'credits']) {
-      final v = (d[f] ?? 0) as num;
-      if (v < 0) fix[f] = 0;
+  // --- Admin-only mutations (claims-gated; server rules also enforce admin) ---
+
+  /// Admin-only: flip a privilege badge/flag on another user. Routed through
+  /// the server endpoint so the admin claim is verified server-side, the owner
+  /// account is protected and the change is recorded in the audit log.
+  Future<void> adminSetFlag(String uid, String field, bool value,
+      {String? reason}) async {
+    if (!_kAdminFlagFields.contains(field)) {
+      throw ArgumentError.value(field, 'field', 'Unsupported admin flag');
     }
-    if (fix.isNotEmpty) await _users.doc(uid).update(fix).catchError((_) {});
+    await _admin.setUserFlag(uid, field, value, reason: reason);
   }
 
-  /// Reconcile the denormalised follower/following counters with the *actual*
-  /// follow edges and write back any drift. Mirrors the web Profile.jsx `heal()`
-  /// (lines 101–142): counters can desync (old pre-clamp code, manual deletes,
-  /// cross-client writes) so the profile badge shows 0 while the followers list
-  /// shows real people. Counting the edges is the source of truth.
-  ///
-  /// Only the profile owner may write their `followingCount` (Firestore rule);
-  /// `followersCount` may be bumped by any signed-in user, so this is also safe
-  /// to run on other people's profiles to repair their follower count.
-  Future<void> reconcileFollowCounts(String uid, {String? myUid}) async {
-    try {
-      final following = await followingUids(uid);
-      final followers = await followerUids(uid);
-      final snap = await _users.doc(uid).get();
-      final data = snap.data();
-      if (data == null) return;
-      final patch = <String, dynamic>{};
-      // followingCount is owner-writable only.
-      if (myUid == uid && (data['followingCount'] ?? -1) != following.length) {
-        patch['followingCount'] = following.length;
-      }
-      // followersCount is writable by any signed-in user.
-      if ((data['followersCount'] ?? -1) != followers.length) {
-        patch['followersCount'] = followers.length;
-      }
-      if (patch.isNotEmpty) {
-        await _users.doc(uid).update(patch).catchError((_) {});
-      }
-    } catch (_) {
-      // Best-effort: never break the profile view on a heal failure.
-    }
-  }
+  /// Admin-only: adjust another user's credit balance via the server.
+  Future<void> adminAdjustCredits(String uid, int delta, {String? reason}) =>
+      _admin.changeCredits(uid, delta, reason: reason);
+
+  /// Admin-only: set another user's credit balance via the server.
+  Future<void> adminSetCredits(String uid, int value, {String? reason}) =>
+      _admin.setCredits(uid, value < 0 ? 0 : value, reason: reason);
 
   // --- Followers / following lists ---
   Future<List<String>> followingUids(String uid) async {
@@ -123,28 +193,11 @@ class UserRepository {
     return out;
   }
 
-  // --- Follows ---
-  Future<void> _decrClamped(String uid, String field) =>
-      _db.runTransaction((tx) async {
-        final ref = _users.doc(uid);
-        final snap = await tx.get(ref);
-        final current = ((snap.data()?[field] ?? 0) as num).toInt();
-        tx.update(ref, {field: current > 0 ? current - 1 : 0});
-      }).catchError((_) {});
-
-  Future<void> setFollow(String me, String target, bool following) async {
-    final edge = _users.doc(me).collection('following').doc(target);
-    if (following) {
-      await edge.set({'uid': target, 'createdAt': FieldValue.serverTimestamp()});
-      await _users.doc(me).update({'followingCount': FieldValue.increment(1)});
-      await _users.doc(target).update({'followersCount': FieldValue.increment(1)});
-    } else {
-      await edge.delete();
-      // Clamp at 0 so counters never go negative.
-      await _decrClamped(me, 'followingCount');
-      await _decrClamped(target, 'followersCount');
-    }
-  }
+  // --- Follows (server-authoritative via /api/social) ---
+  /// Follow/unfollow [targetUid] through the server, which updates the follow
+  /// edge and both counters transactionally. Returns the authoritative counts.
+  Future<SocialFollowResult> setFollow(String targetUid, bool following) =>
+      _social.follow(targetUid, following);
 
   Stream<Set<String>> watchMyFollowing(String uid) => _users
       .doc(uid)
@@ -169,8 +222,11 @@ class UserRepository {
       .map((s) => s.docs.map((d) => d.id).toSet());
 }
 
-final userRepositoryProvider = Provider<UserRepository>(
-    (ref) => UserRepository(ref.watch(firestoreProvider)));
+final userRepositoryProvider = Provider<UserRepository>((ref) => UserRepository(
+      ref.watch(firestoreProvider),
+      ref.watch(socialApiProvider),
+      ref.watch(adminApiProvider),
+    ));
 
 /// The signed-in user's live Firestore profile (null when signed out / no doc).
 final currentUserProvider = StreamProvider<AppUser?>((ref) {
@@ -185,7 +241,6 @@ final usersProvider = StreamProvider<List<AppUser>>((ref) {
   if (auth == null) return Stream.value(const []);
   return ref.watch(userRepositoryProvider).watchUsers();
 });
-
 
 final myFollowingProvider = StreamProvider<Set<String>>((ref) {
   final auth = ref.watch(authStateProvider).value;

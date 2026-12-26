@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
 import '../../models/story.dart';
@@ -118,14 +119,21 @@ class StoriesBar extends ConsumerWidget {
       ),
     );
     if (text == null || text.isEmpty) return;
-    await ref.read(socialRepositoryProvider).createStory({
-      'authorUid': me.uid,
-      'author': me.asAuthor.toMap(),
-      'content': text,
-      'imageUrl': null,
-      'viewers': <String>[],
-    });
-    if (context.mounted) showToast(context, 'Story shared!');
+    try {
+      await ref.read(socialRepositoryProvider).createStory({
+        'authorUid': me.uid,
+        'author': me.asAuthor.toMap(),
+        'text': text,
+        'imageUrl': null,
+      });
+      if (context.mounted) showToast(context, 'Story shared!');
+    } catch (e) {
+      if (context.mounted) {
+        showToast(
+            context, friendlyError(e, fallback: 'Could not share story.'),
+            error: true);
+      }
+    }
   }
 }
 

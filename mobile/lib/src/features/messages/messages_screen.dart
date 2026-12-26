@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/message_repository.dart';
 import '../../data/user_repository.dart';
 import '../../models/app_user.dart';
@@ -39,10 +40,18 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       ),
     );
     if (confirm == true && context.mounted) {
-      await ref
-          .read(messageRepositoryProvider)
-          .deleteConversation(convo.id);
-      if (mounted) showToast(context, 'Conversation deleted.');
+      try {
+        await ref
+            .read(messageRepositoryProvider)
+            .deleteConversation(convo.id);
+        if (mounted) showToast(context, 'Conversation deleted.');
+      } catch (e) {
+        if (mounted) {
+          showToast(context,
+              friendlyError(e, fallback: 'Could not delete conversation.'),
+              error: true);
+        }
+      }
     }
   }
 

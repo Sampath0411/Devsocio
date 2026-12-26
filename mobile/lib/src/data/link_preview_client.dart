@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -51,41 +53,57 @@ class LinkPreviewClient {
     }
   }
 
+  /// Hard cap on the HTML we read (link previews only need <head>).
+  static const _maxBytes = 640 * 1024;
+
   Future<LinkPreviewData> _doFetch(String url) async {
     try {
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'User-Agent': _userAgent,
-          'Accept': 'text/html,application/xhtml+xml',
-        },
-      ).timeout(const Duration(seconds: 5));
+      final client = http.Client();
+      try {
+        final request = http.Request('GET', Uri.parse(url))
+          ..headers.addAll({
+            'User-Agent': _userAgent,
+            'Accept': 'text/html,application/xhtml+xml',
+          });
+        final streamed = await client
+            .send(request)
+            .timeout(const Duration(seconds: 5));
+        if (streamed.statusCode != 200) {
+          return LinkPreviewData(url: url);
+        }
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in streamed.stream.timeout(const Duration(seconds: 5))) {
+          builder.add(chunk);
+          if (builder.length >= _maxBytes) break;
+        }
+        final bytes = builder.takeBytes();
+        final trimmed = bytes.length > _maxBytes
+            ? Uint8List.sublistView(bytes, 0, _maxBytes)
+            : bytes;
+        final body = String.fromCharCodes(trimmed);
+        final title = _extractMeta(body, 'og:title') ??
+            _extractMeta(body, 'twitter:title') ??
+            _extractTitle(body);
+        final description = _extractMeta(body, 'og:description') ??
+            _extractMeta(body, 'twitter:description') ??
+            _extractMetaDesc(body);
+        final imageUrl = _resolveUrl(
+          _extractMeta(body, 'og:image') ??
+              _extractMeta(body, 'twitter:image'),
+          url,
+        );
+        final siteName = _extractMeta(body, 'og:site_name');
 
-      if (response.statusCode != 200) {
-        return LinkPreviewData(url: url);
+        return LinkPreviewData(
+          url: url,
+          title: title,
+          description: description,
+          imageUrl: imageUrl,
+          siteName: siteName,
+        );
+      } finally {
+        client.close();
       }
-
-      final body = response.body;
-      final title = _extractMeta(body, 'og:title') ??
-          _extractMeta(body, 'twitter:title') ??
-          _extractTitle(body);
-      final description = _extractMeta(body, 'og:description') ??
-          _extractMeta(body, 'twitter:description') ??
-          _extractMetaDesc(body);
-      final imageUrl = _resolveUrl(
-        _extractMeta(body, 'og:image') ??
-            _extractMeta(body, 'twitter:image'),
-        url,
-      );
-      final siteName = _extractMeta(body, 'og:site_name');
-
-      return LinkPreviewData(
-        url: url,
-        title: title,
-        description: description,
-        imageUrl: imageUrl,
-        siteName: siteName,
-      );
     } catch (_) {
       return LinkPreviewData(url: url);
     }

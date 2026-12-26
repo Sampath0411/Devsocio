@@ -57,15 +57,23 @@ export default async function handler(req, res) {
     const app = getApp()
     const db = app.firestore()
     const cutoff = admin.firestore.Timestamp.fromMillis(Date.now() - DAY_MS)
+    // Track reads that failed so a degraded digest is never reported as
+    // "all clear" when Firestore could not actually be queried.
+    const degraded = []
 
     // --- Recent errors (last 24h) ---
-    const errSnap = await db.collection('errors')
-      .where('createdAt', '>=', cutoff)
-      .orderBy('createdAt', 'desc')
-      .limit(200)
-      .get()
-      .catch(() => ({ docs: [] }))
-    const errors = errSnap.docs.map((d) => d.data())
+    let errors = []
+    try {
+      const errSnap = await db.collection('errors')
+        .where('createdAt', '>=', cutoff)
+        .orderBy('createdAt', 'desc')
+        .limit(200)
+        .get()
+      errors = errSnap.docs.map((d) => d.data())
+    } catch (e) {
+      degraded.push('errors')
+      console.error('monitor: errors query failed:', e?.message || e)
+    }
     const openErrors = errors.filter((e) => (e.status || 'open') === 'open')
 
     // Group identical messages so the digest shows patterns, not noise.
@@ -79,35 +87,58 @@ export default async function handler(req, res) {
       .slice(0, 8)
       .map(([message, count]) => ({ message, count }))
 
-    // --- Pending reports ---
-    const repSnap = await db.collection('reports')
-      .where('status', '==', 'pending')
-      .limit(200)
-      .get()
-      .catch(() => ({ size: 0 }))
-    const pendingReports = repSnap.size ?? 0
+    // --- Pending reports (exact count via aggregation; no 200-doc cap) ---
+    let pendingReports = null
+    try {
+      const repCount = await db.collection('reports')
+        .where('status', '==', 'pending')
+        .count()
+        .get()
+      pendingReports = repCount.data().count
+    } catch (e) {
+      degraded.push('reports')
+      console.error('monitor: reports count failed:', e?.message || e)
+    }
 
     // --- Totals ---
     const [users, posts] = await Promise.all([
-      db.collection('users').count().get().then((s) => s.data().count).catch(() => null),
-      db.collection('posts').count().get().then((s) => s.data().count).catch(() => null),
+      db.collection('users').count().get().then((s) => s.data().count).catch((e) => {
+        degraded.push('users')
+        console.error('monitor: users count failed:', e?.message || e)
+        return null
+      }),
+      db.collection('posts').count().get().then((s) => s.data().count).catch((e) => {
+        degraded.push('posts')
+        console.error('monitor: posts count failed:', e?.message || e)
+        return null
+      }),
     ])
+
+    const complete = degraded.length === 0
+    const health = !complete
+      ? 'degraded'
+      : openErrors.length === 0 && pendingReports === 0
+        ? 'all clear'
+        : 'needs attention'
 
     const digest = {
       generatedAt: admin.firestore.FieldValue.serverTimestamp(),
       windowHours: 24,
       totals: { users, posts },
-      errors24h: errors.length,
-      openErrors: openErrors.length,
+      errors24h: degraded.includes('errors') ? null : errors.length,
+      openErrors: degraded.includes('errors') ? null : openErrors.length,
       topErrors,
       pendingReports,
-      health: openErrors.length === 0 && pendingReports === 0 ? 'all clear' : 'needs attention',
+      degraded,
+      health,
     }
 
     await db.collection('admin_digests').doc('latest').set(digest, { merge: true })
 
     res.status(200).json({ ok: true, ...digest, generatedAt: 'server-timestamp' })
   } catch (err) {
-    res.status(500).json({ ok: false, error: { code: 'monitor_failed', message: err?.message || 'Monitor run failed' } })
+    // Never leak internal error details to the caller — log server-side only.
+    console.error('monitor: run failed:', err?.message || err)
+    res.status(500).json({ ok: false, error: { code: 'monitor_failed', message: 'Monitor run failed' } })
   }
 }

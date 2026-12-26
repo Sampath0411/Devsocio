@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { STACK_COLORS, DEV_LEVELS } from '../data/mock'
 import { PLATFORM_LABEL } from '../lib/links'
 import { isFounder } from '../lib/auth'
+import { isSafeImageUrl } from '../lib/url'
 import { Heart, Sparkles, Circle, BadgeCheck, Shield, GithubMark, Link2, Crown } from './icons'
 
 // ---------- Social links row (icon auto-detected from the URL) ----------
@@ -147,7 +148,7 @@ export function Avatar({ src, alt, size = 40, ring, founder }) {
   const fallback = `https://api.dicebear.com/7.x/pixel-art/svg?seed=${encodeURIComponent(alt || 'default')}&backgroundColor=007991`
   const img = (
     <img
-      src={src || fallback}
+      src={isSafeImageUrl(src) ? src : fallback}
       alt={alt}
       width={size}
       height={size}

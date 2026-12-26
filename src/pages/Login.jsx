@@ -160,6 +160,9 @@ export default function Login() {
         New here?{' '}
         <Link to="/signup" className="font-bold text-primary hover:underline">Join DevSocio</Link>
       </p>
+      <p className="text-center text-[11px] leading-relaxed text-text-muted">
+        By continuing you agree to DevSocio&apos;s Terms of Service and Privacy Policy.
+      </p>
     </AuthShell>
   )
 }

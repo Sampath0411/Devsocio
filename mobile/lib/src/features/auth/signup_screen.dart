@@ -117,6 +117,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     decoration: const InputDecoration(
                         hintText: 'Display name',
                         prefixIcon: Icon(Icons.badge_outlined)),
+                    validator: (v) {
+                      final s = (v ?? '').trim();
+                      if (s.isEmpty) return null; // falls back to username
+                      return validateDisplayName(s);
+                    },
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
@@ -124,9 +129,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     decoration: const InputDecoration(
                         hintText: 'Username (handle)',
                         prefixIcon: Icon(Icons.alternate_email)),
-                    validator: (v) => (v == null || v.trim().length < 3)
-                        ? 'At least 3 characters'
-                        : null,
+                    validator: (v) => validateUsername(v ?? ''),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
@@ -144,7 +147,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     controller: _password,
                     obscureText: _obscure,
                     decoration: InputDecoration(
-                      hintText: 'Password (min 6 chars)',
+                      hintText: 'Password (min 8 chars)',
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(_obscure
@@ -154,8 +157,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                             setState(() => _obscure = !_obscure),
                       ),
                     ),
-                    validator: (v) => (v == null || v.length < 6)
-                        ? 'At least 6 characters'
+                    validator: (v) => (v == null || v.length < 8)
+                        ? 'At least 8 characters'
                         : null,
                   ),
                   const SizedBox(height: 20),
@@ -247,6 +250,13 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                 fontWeight: FontWeight.w600)),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    "By creating an account you agree to DevSocio's Terms of Service and Privacy Policy.",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        color: AppColors.textMuted, fontSize: 11, height: 1.4),
                   ),
                 ],
               ),

@@ -2,6 +2,21 @@
 const profileCache = new Map() // username -> profile
 const repoCache = new Map() // username -> repos[]
 
+async function ghFetch(url) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 8000)
+  try {
+    const res = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { Accept: 'application/vnd.github+json' },
+    })
+    if (!res.ok) throw new Error(`GitHub ${res.status}`)
+    return res.json()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 const norm = (r) => ({
   id: r.id,
   name: r.name,
@@ -20,9 +35,7 @@ const norm = (r) => ({
 export async function fetchGithubProfile(username) {
   if (!username) return null
   if (profileCache.has(username)) return profileCache.get(username)
-  const res = await fetch(`https://api.github.com/users/${encodeURIComponent(username)}`)
-  if (!res.ok) throw new Error(`GitHub ${res.status}`)
-  const u = await res.json()
+  const u = await ghFetch(`https://api.github.com/users/${encodeURIComponent(username)}`)
   const profile = {
     username: u.login,
     name: u.name || u.login,
@@ -42,11 +55,9 @@ export async function fetchRepos(username, { max = 100 } = {}) {
   if (repoCache.has(username)) return repoCache.get(username)
   const out = []
   for (let page = 1; page <= Math.ceil(max / 100); page++) {
-    const res = await fetch(
+    const batch = await ghFetch(
       `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=100&page=${page}`,
     )
-    if (!res.ok) throw new Error(`GitHub ${res.status}`)
-    const batch = await res.json()
     if (!Array.isArray(batch) || batch.length === 0) break
     out.push(...batch)
     if (batch.length < 100) break

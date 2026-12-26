@@ -7,7 +7,7 @@ class Story {
   final String authorUid;
   final AuthorRef author;
   final String? imageUrl;
-  final String? content;
+  final String? text;
   final Map<String, dynamic> reactions; // uid -> emoji
   final List<String> viewers;
   final dynamic createdAt;
@@ -17,11 +17,14 @@ class Story {
     required this.authorUid,
     required this.author,
     required this.imageUrl,
-    required this.content,
+    required this.text,
     required this.reactions,
     required this.viewers,
     required this.createdAt,
   });
+
+  /// Legacy alias for the story body.
+  String? get content => text;
 
   DateTime? get createdAtDate => tsToDate(createdAt);
 
@@ -31,8 +34,9 @@ class Story {
         author: AuthorRef.fromMap(
             m['author'] is Map ? Map<String, dynamic>.from(m['author']) : null),
         imageUrl: m['imageUrl'] as String?,
-        content: m['content'] as String?,
-        reactions: Map<String, dynamic>.from((m['reactions'] ?? const {}) as Map),
+        text: (m['text'] ?? m['content']) as String?,
+        reactions:
+            Map<String, dynamic>.from((m['reactions'] ?? const {}) as Map),
         viewers: List<String>.from((m['viewers'] ?? const []) as List),
         createdAt: m['createdAt'],
       );

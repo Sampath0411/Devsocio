@@ -2,116 +2,134 @@ import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../store/useStore'
 import { useToast } from './Toast'
-import { createPost } from '../lib/db'
+import { createPost, parseHashtags } from '../lib/db'
 import { analyzePost } from '../lib/ai'
 import { earnCredits } from '../lib/credits'
 import { uploadImage, cloudinaryConfigured } from '../lib/upload'
+import { isSafeImageUrl } from '../lib/url'
+import { errMessage } from '../lib/api'
 import { AILoader, StackPill } from './ui'
 import { POST_TYPES } from '../data/mock'
 import { TYPE_META } from './postTypes'
 import { X, Sparkles, Coins, ImageIcon } from './icons'
 import { checkContent } from '../lib/filter'
 
-// Local fallback line per post type, used only if the AI call fails (PRD §4.1).
-const FALLBACK_AI = {
-  'Code Snippet': 'A clean utility — does one thing well and is easy to reuse.',
-  'Project Showcase': 'Concept: 8/10 — strong execution. Add a live demo link to boost reach.',
-  'Idea Post': 'Market score 7.5/10. Strong timing; validate willingness-to-pay early.',
-  'Dev Meme': 'Humor level: 8/10 — relatable to anyone who has shipped on a Friday.',
-  'Question / Help': 'AI draft: have you checked the network tab for a CORS preflight failure?',
-  'Opinion / Take': 'Counter-angle: context matters — the “right” tool depends on team size.',
-}
-
 export default function CreatePostModal({ open, onClose }) {
-  const { user, addPostLocal } = useStore()
+  const { user } = useStore()
   const toast = useToast()
   const [type, setType] = useState('Code Snippet')
   const [content, setContent] = useState('')
   const [imageUrl, setImageUrl] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [aiState, setAiState] = useState('idle')
   const [aiResult, setAiResult] = useState('')
+  const [aiFailed, setAiFailed] = useState(false)
 
   const onPickImage = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > 10 * 1024 * 1024) {
+      toast('Image is too large (max 10 MB)', { tone: 'warning' })
+      return
+    }
     setUploading(true)
     try {
       setImageUrl(await uploadImage(file))
-    } catch {
-      toast('Upload failed — paste an image URL instead', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Upload failed — paste an image URL instead'), { tone: 'warning' })
     } finally {
       setUploading(false)
+      if (e.target) e.target.value = ''
     }
   }
 
-  // Real AI analysis via OpenRouter, with a graceful local fallback.
+  // Real AI analysis via the server proxy. On failure we say so honestly rather
+  // than inventing a score or quote.
   const runAI = async () => {
+    if (!content.trim() || aiState === 'loading') return
     setAiState('loading')
     setAiResult('')
+    setAiFailed(false)
     try {
       const text = await analyzePost(type, content)
       setAiResult(text)
-    } catch {
-      setAiResult(FALLBACK_AI[type])
+      setAiFailed(false)
+    } catch (err) {
+      setAiFailed(true)
+      setAiResult(errMessage(err, 'AI analysis is unavailable right now — try again later'))
     }
     setAiState('done')
   }
 
   const publish = async () => {
-    if (!content.trim()) return
+    const body = content.trim()
+    if (!body || publishing || uploading) return
+    if (body.length > 4000) {
+      toast('Post is too long (max 4000 characters)', { tone: 'warning' })
+      return
+    }
+    const cleanImage = imageUrl.trim()
+    if (cleanImage && !isSafeImageUrl(cleanImage)) {
+      toast('Image must be a valid https:// URL', { tone: 'warning' })
+      return
+    }
     // Feature 9: block profane content before publishing
-    const check = checkContent(content)
+    const check = checkContent(body)
     if (!check.clean) {
       toast('Post blocked — contains inappropriate language', { tone: 'warning' })
       return
     }
-    const post = {
-      authorUid: user?.uid,
-      author: {
-        username: user?.username,
-        displayName: user?.displayName,
-        avatar: user?.avatar,
-      },
-      type,
-      createdAt: 'now',
-      content,
-      imageUrl: imageUrl.trim() || null,
-      tags: user?.techStack?.slice(0, 2) || [],
-      hashtags: [],
-      likes: 0,
-      commentsCount: 0,
-      aiAnalysis: aiState === 'done' ? aiResult : null,
+    if (!user?.uid) {
+      toast('Please sign in again', { tone: 'warning' })
+      return
     }
+    setPublishing(true)
     try {
-      const id = await createPost(post) // → Firestore (PRD §8.2.1)
-      addPostLocal({ ...post, postId: id })
-    } catch {
-      addPostLocal({ ...post, postId: 'local_' + Date.now() })
+      await createPost({
+        authorUid: user.uid,
+        author: {
+          uid: user.uid,
+          username: user.username,
+          displayName: user.displayName,
+          avatar: user.avatar,
+        },
+        type,
+        content: body,
+        imageUrl: cleanImage || null,
+        tags: (user.techStack || []).slice(0, 2),
+        hashtags: parseHashtags(body).slice(0, 10),
+        aiAnalysis: aiState === 'done' && !aiFailed && aiResult ? aiResult.slice(0, 1000) : null,
+      }) // → Firestore (PRD §8.2.1); the feed subscription adds it live.
+      // Reward via the trusted server. If the call fails the post is still
+      // published — we just don't claim the reward client-side.
+      let awarded = 0
+      try {
+        const r = await earnCredits('post_reward')
+        awarded = r?.awarded || 0
+      } catch {
+        /* credits unavailable — post still goes through */
+      }
+      toast(awarded ? `Post published! +${awarded} credits` : 'Post published', { icon: Coins })
+      reset()
+      onClose()
+    } catch (err) {
+      toast(errMessage(err, 'Could not publish post — try again'), { tone: 'warning' })
+    } finally {
+      setPublishing(false)
     }
-    // Reward via the trusted server. If the call fails (offline / not
-    // configured), the post is still published — we just don't claim the
-    // reward client-side since credits are server-authoritative.
-    let awarded = 0
-    try {
-      const r = await earnCredits('post_reward')
-      awarded = r?.awarded || 0
-    } catch {
-      /* credits unavailable — post still goes through */
-    }
-    toast(awarded ? `Post published! +${awarded} credits` : 'Post published', { icon: Coins })
-    reset()
-    onClose()
   }
 
-  const reset = () => { setContent(''); setImageUrl(''); setAiState('idle'); setAiResult(''); setType('Code Snippet') }
+  const reset = () => {
+    setContent(''); setImageUrl(''); setAiState('idle'); setAiResult(''); setAiFailed(false); setType('Code Snippet')
+  }
 
   return (
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 flex items-center justify-center px-4"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={publishing ? undefined : onClose} />
           <motion.div
             initial={{ scale: 0.95, opacity: 0, y: 12 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
@@ -124,7 +142,9 @@ export default function CreatePostModal({ open, onClose }) {
               <h2 className="font-display text-lg font-bold text-white">Create Post</h2>
               <button
                 onClick={onClose}
-                className="grid h-8 w-8 place-items-center rounded-full border border-border text-text-muted hover:border-white/30 hover:text-white transition-all"
+                disabled={publishing}
+                aria-label="Close"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border text-text-muted hover:border-white/30 hover:text-white transition-all disabled:opacity-40"
               >
                 <X size={15} />
               </button>
@@ -137,7 +157,7 @@ export default function CreatePostModal({ open, onClose }) {
                 return (
                   <button
                     key={p.type}
-                    onClick={() => { setType(p.type); setAiState('idle') }}
+                    onClick={() => { setType(p.type); setAiState('idle'); setAiResult(''); setAiFailed(false) }}
                     className={`pill border text-xs font-semibold transition-all ${
                       active
                         ? 'shadow-glow-sm'
@@ -165,20 +185,23 @@ export default function CreatePostModal({ open, onClose }) {
                 {cloudinaryConfigured() && (
                   <label className="btn-ghost cursor-pointer !py-1.5 text-xs">
                     <ImageIcon size={13} /> {uploading ? 'Uploading…' : 'Upload image'}
-                    <input type="file" accept="image/*" className="hidden" onChange={onPickImage} disabled={uploading} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={onPickImage} disabled={uploading} />
                   </label>
                 )}
                 <input className="input text-xs" placeholder="…or paste an image URL"
                   value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
               </div>
-              {imageUrl && (
+              {imageUrl && isSafeImageUrl(imageUrl) && (
                 <div className="relative">
                   <img src={imageUrl} alt="preview" className="max-h-48 w-full rounded-card object-cover" />
-                  <button onClick={() => setImageUrl('')}
+                  <button onClick={() => setImageUrl('')} aria-label="Remove image"
                     className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white">
                     <X size={14} />
                   </button>
                 </div>
+              )}
+              {imageUrl && !isSafeImageUrl(imageUrl) && (
+                <p className="text-xs text-warning">Image URL must start with https://</p>
               )}
             </div>
 
@@ -202,7 +225,7 @@ export default function CreatePostModal({ open, onClose }) {
               </div>
               {aiState === 'loading' && <div className="mt-2.5"><AILoader label="Analyzing your post…" /></div>}
               {aiState === 'done' && (
-                <p className="mt-2.5 text-sm text-text-secondary leading-relaxed border-t border-primary/20 pt-2.5">
+                <p className={`mt-2.5 text-sm leading-relaxed border-t border-primary/20 pt-2.5 ${aiFailed ? 'text-text-muted' : 'text-text-secondary'}`}>
                   {aiResult}
                 </p>
               )}
@@ -216,10 +239,10 @@ export default function CreatePostModal({ open, onClose }) {
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.97 }}
                 onClick={publish}
-                disabled={!content.trim()}
-                className="btn-primary"
+                disabled={!content.trim() || publishing || uploading}
+                className="btn-primary disabled:opacity-50"
               >
-                Publish
+                {publishing ? 'Publishing…' : 'Publish'}
               </motion.button>
             </div>
           </motion.div>

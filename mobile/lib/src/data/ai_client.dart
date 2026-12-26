@@ -1,69 +1,84 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../core/env.dart';
+import 'api_error.dart';
+import 'firebase_providers.dart';
 
-/// Calls OpenRouter directly for AI features. Falls back to the server-side
-/// proxy (Vercel /api/ai) if no local key is configured.
+/// Calls the authenticated server-side AI proxy (Vercel /api/ai).
+/// The mobile client never holds a provider API key — every request carries
+/// the user's Firebase ID token so the server can rate-limit and audit it.
 class AiClient {
+  final FirebaseAuth _auth;
+  AiClient(this._auth);
+
   Future<String> _chat(List<Map<String, String>> messages,
       {double temperature = 0.7, int maxTokens = 500}) async {
-    // Direct OpenRouter call if key is available
-    if (Env.openRouterKey.isNotEmpty) {
-      return _chatDirect(messages,
-          temperature: temperature, maxTokens: maxTokens);
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const ApiException(
+        statusCode: 401,
+        code: 'unauthenticated',
+        message: 'Please sign in to use AI features.',
+      );
     }
-    // Fallback to Vercel proxy
-    return _chatProxy(messages,
-        temperature: temperature, maxTokens: maxTokens);
-  }
-
-  Future<String> _chatDirect(List<Map<String, String>> messages,
-      {double temperature = 0.7, int maxTokens = 500}) async {
-    final res = await http.post(
-      Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ${Env.openRouterKey}',
-        'HTTP-Referer': 'https://devsocio.vercel.app',
-        'X-Title': 'DevSocio Mobile',
-      },
-      body: jsonEncode({
-        'model': 'deepseek/deepseek-chat-v3-0324:free',
-        'messages': messages,
-        'temperature': temperature,
-        'max_tokens': maxTokens,
-      }),
-    );
-    if (res.statusCode != 200) {
-      throw Exception('AI request failed (${res.statusCode}): ${res.body}');
+    late String token;
+    try {
+      token = await user.getIdToken();
+    } catch (_) {
+      throw const ApiException(
+        statusCode: 401,
+        code: 'unauthenticated',
+        message: 'Your session expired. Please sign in again.',
+      );
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final choices = data['choices'] as List?;
-    if (choices == null || choices.isEmpty) throw Exception('Empty AI response');
-    final text = choices[0]['message']?['content'] as String?;
-    if (text == null || text.isEmpty) throw Exception('Empty AI response');
-    return text;
-  }
-
-  Future<String> _chatProxy(List<Map<String, String>> messages,
-      {double temperature = 0.7, int maxTokens = 500}) async {
-    final res = await http.post(
-      Uri.parse(Env.aiUrl),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'messages': messages,
-        'temperature': temperature,
-        'maxTokens': maxTokens,
-      }),
-    );
-    if (res.statusCode != 200) {
-      throw Exception('AI request failed (${res.statusCode})');
+    late http.Response res;
+    try {
+      res = await http
+          .post(
+            Uri.parse(Env.aiUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'messages': messages,
+              'temperature': temperature,
+              'maxTokens': maxTokens,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+    } catch (_) {
+      throw const ApiException(
+        statusCode: 0,
+        code: 'network_error',
+        message: 'Network error — check your connection and try again.',
+      );
     }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final text = data['text'] as String?;
-    if (text == null || text.isEmpty) throw Exception('Empty AI response');
+    Map<String, dynamic>? data;
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
+    } catch (_) {
+      // handled below
+    }
+    if (res.statusCode != 200 || data == null || data['ok'] == false) {
+      throw apiExceptionFrom(
+        res.statusCode == 200 ? 500 : res.statusCode,
+        res.body,
+        fallback: 'AI is unavailable right now. Please try again.',
+      );
+    }
+    final text = data['text'];
+    if (text is! String || text.isEmpty) {
+      throw const ApiException(
+        statusCode: 500,
+        code: 'empty_ai_response',
+        message: 'AI returned an empty response. Please try again.',
+      );
+    }
     return text;
   }
 
@@ -150,8 +165,24 @@ class AiClient {
             .firstMatch(text);
     final candidate = (fenced != null ? fenced.group(1)! : text).trim();
     final start = candidate.indexOf(RegExp(r'[\[{]'));
-    if (start == -1) throw Exception('No JSON found in model output');
-    return jsonDecode(candidate.substring(start)) as Map<String, dynamic>;
+    if (start == -1) {
+      throw const ApiException(
+        statusCode: 500,
+        code: 'bad_ai_response',
+        message: 'AI returned an unexpected response. Please try again.',
+      );
+    }
+    try {
+      final decoded = jsonDecode(candidate.substring(start));
+      if (decoded is Map<String, dynamic>) return decoded;
+    } catch (_) {
+      // fall through
+    }
+    throw const ApiException(
+      statusCode: 500,
+      code: 'bad_ai_response',
+      message: 'AI returned an unexpected response. Please try again.',
+    );
   }
 }
 
@@ -168,4 +199,5 @@ class IdeaScore {
   });
 }
 
-final aiClientProvider = Provider<AiClient>((ref) => AiClient());
+final aiClientProvider =
+    Provider<AiClient>((ref) => AiClient(ref.watch(firebaseAuthProvider)));

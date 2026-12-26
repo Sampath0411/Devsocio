@@ -7,6 +7,7 @@ import {
   subscribeErrors, resolveError, subscribeAdminDigest,
 } from '../lib/db'
 import { setUserFlag, changeCredits, setCredits } from '../lib/adminApi'
+import { errMessage } from '../lib/api'
 import { timeAgo, formatNum } from '../lib/time'
 import { isFounder } from '../lib/auth'
 import AdminAgentChat from '../components/AdminAgentChat'
@@ -47,8 +48,8 @@ function MemberRow({ u }) {
       await changeCredits(u.uid, delta)
       toast(`${delta > 0 ? '+' : ''}${delta} credits → ${u.displayName}`, { icon: Coins })
       setAmount('')
-    } catch {
-      toast('Could not update credits (check admin rules)', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not update credits'), { tone: 'warning' })
     } finally { setBusy(false) }
   }
 
@@ -59,8 +60,8 @@ function MemberRow({ u }) {
       await setCredits(u.uid, exact)
       toast(`Set ${u.displayName}'s credits to ${formatNum(exact)}`, { icon: Coins })
       setExact('')
-    } catch {
-      toast('Could not set credits', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not set credits'), { tone: 'warning' })
     } finally { setBusy(false) }
   }
 
@@ -74,8 +75,8 @@ function MemberRow({ u }) {
     try {
       await setUserFlag(u.uid, field, !u[field])
       toast(`${field} ${!u[field] ? 'granted to' : 'removed from'} ${u.displayName}`, { tone: 'success' })
-    } catch {
-      toast('Could not update badge', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not update badge'), { tone: 'warning' })
     }
   }
 
@@ -323,7 +324,7 @@ export default function Admin() {
                 <span className="text-danger">{r.reason}</span>
                 {r.createdAt && <span className="text-xs text-text-muted"> · {timeAgo(r.createdAt)}</span>}
               </p>
-              {r.excerpt && <p className="truncate text-xs text-text-muted">“{r.excerpt}”</p>}
+              {r.details && <p className="truncate text-xs text-text-muted">“{r.details}”</p>}
             </div>
             <span className={`pill border ${
               r.status === 'pending' ? 'border-warning/40 text-warning'

@@ -3,15 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_user.dart';
 import '../models/conversation.dart';
+import 'credits_api.dart';
 import 'firebase_providers.dart';
 import 'social_repository.dart';
 
 String convoId(String a, String b) => ([a, b]..sort()).join('__');
 
+String _clip(String s, int max) => s.length > max ? s.substring(0, max) : s;
+
 class MessageRepository {
   final FirebaseFirestore _db;
   final SocialRepository _social;
-  MessageRepository(this._db, this._social);
+  final CreditsApi _credits;
+  MessageRepository(this._db, this._social, this._credits);
 
   CollectionReference<Map<String, dynamic>> get _convos =>
       _db.collection('conversations');
@@ -36,7 +40,7 @@ class MessageRepository {
         .snapshots()
         .map((d) => d.exists ? Conversation.fromMap(d.id, d.data()!) : null)
       .handleError((_) {});
-}
+  }
 
   Stream<List<Message>> watchThread(String cid) async* {
     yield <Message>[];
@@ -50,116 +54,148 @@ class MessageRepository {
         .handleError((_) {});
   }
 
-  Future<void> ensureConversation(String meUid, String otherUid) async {
+  /// Conversation docs are created by the first message (`sendMessage`) with
+  /// the full rules-required payload. There is nothing to pre-create; kept for
+  /// call-site compatibility.
+  Future<void> ensureConversation(String meUid, String otherUid) async {}
+
+  /// Mark the conversation read for [meUid]. Only the caller's own key under
+  /// `reads` is touched (rules reject writes to anyone else's key).
+  Future<void> markRead(String meUid, String otherUid) async {
+    if (meUid.isEmpty || otherUid.isEmpty) return;
     final cid = convoId(meUid, otherUid);
-    await _convos.doc(cid).set({
-      'members': [meUid, otherUid],
-    }, SetOptions(merge: true)).catchError((_) {});
+    try {
+      await _convos.doc(cid).update({
+        'reads.$meUid': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // Conversation may not exist yet (no messages sent) — nothing to mark.
+    }
   }
 
-  Future<void> markRead(String meUid, String otherUid) {
+  Future<void> setTyping(String meUid, String otherUid, bool isTyping) async {
+    if (meUid.isEmpty || otherUid.isEmpty) return;
     final cid = convoId(meUid, otherUid);
-    return _convos.doc(cid).set({
-      'members': [meUid, otherUid],
-      'read': {meUid: FieldValue.serverTimestamp()},
-    }, SetOptions(merge: true)).catchError((_) {});
-  }
-
-  Future<void> setTyping(String meUid, String otherUid, bool isTyping) {
-    final cid = convoId(meUid, otherUid);
-    return _convos.doc(cid).set({
-      'members': [meUid, otherUid],
-      'typing': {
-        meUid: isTyping ? DateTime.now().millisecondsSinceEpoch : 0
-      },
-    }, SetOptions(merge: true)).catchError((_) {});
+    try {
+      await _convos.doc(cid).update({
+        'typing.$meUid':
+            isTyping ? DateTime.now().millisecondsSinceEpoch : 0,
+      });
+    } catch (_) {
+      // Conversation not created yet or offline — typing is best-effort.
+    }
   }
 
   /// Send a message with optional replyTo metadata.
   Future<String> sendMessage(
-    String meUid, String otherUid, String text, {
+    String meUid,
+    String otherUid,
+    String text, {
     Map<String, dynamic> meta = const {},
     Map<String, dynamic>? replyTo,
   }) async {
+    final body = text.trim();
+    if (meUid.isEmpty || otherUid.isEmpty || meUid == otherUid) {
+      throw ArgumentError('Invalid conversation');
+    }
+    if (body.isEmpty) throw ArgumentError('Message is empty');
+    if (body.length > 4000) {
+      throw ArgumentError('Message is too long (max 4000 characters)');
+    }
     final cid = convoId(meUid, otherUid);
-    await _convos.doc(cid).set({
-      'members': [meUid, otherUid],
-      'last': text,
+    final ref = _convos.doc(cid);
+    final members = [meUid, otherUid]..sort();
+
+    // Only tag a conversation as a collab request when it isn't one already
+    // (rules require collabFrom == caller, so re-tagging an existing request
+    // from the other person would be rejected).
+    var tagCollab = meta['isCollab'] == true;
+    if (tagCollab) {
+      try {
+        final existing = await ref.get();
+        if (existing.exists && existing.data()?['isCollab'] == true) {
+          tagCollab = false;
+        }
+      } catch (_) {
+        // If we can't read it, let the write fail loudly rather than drop it.
+      }
+    }
+
+    final convo = <String, dynamic>{
+      'members': members,
+      'last': body,
       'lastFrom': meUid,
       'updatedAt': FieldValue.serverTimestamp(),
-      ...meta,
-    }, SetOptions(merge: true));
+    };
+    if (tagCollab) {
+      convo['isCollab'] = true;
+      convo['collabFrom'] = meUid;
+    }
+    await ref.set(convo, SetOptions(merge: true));
+
     final msgData = <String, dynamic>{
       'from': meUid,
-      'text': text,
+      'text': body,
+      'reactions': <String, dynamic>{},
       'deleted': false,
-      'reactions': {},
       'createdAt': FieldValue.serverTimestamp(),
     };
     if (replyTo != null) {
-      msgData['replyTo'] = replyTo;
+      msgData['replyTo'] = {
+        'from': _clip((replyTo['from'] ?? '').toString(), 128),
+        'text': _clip((replyTo['text'] ?? '').toString(), 1000),
+        'fromName': _clip((replyTo['fromName'] ?? '').toString(), 80),
+      };
     }
-    await _convos.doc(cid).collection('messages').add(msgData);
+    await ref.collection('messages').add(msgData);
     return cid;
   }
 
-  /// React to a message with an emoji.
+  /// React to a message with an emoji. Only the caller's own key is changed,
+  /// inside a transaction so concurrent reactions can't clobber each other.
   Future<void> reactToMessage(
       String cid, String messageId, String uid, String emoji) async {
-    final msgRef =
-        _convos.doc(cid).collection('messages').doc(messageId);
-    // Toggle: if same emoji already set, remove it
-    final snap = await msgRef.get();
-    final reactions =
-        Map<String, dynamic>.from((snap.data()?['reactions'] ?? {}) as Map);
-    if (reactions[uid] == emoji) {
-      reactions.remove(uid);
-    } else {
-      reactions[uid] = emoji;
-    }
-    await msgRef.update({'reactions': reactions}).catchError((_) {});
+    final msgRef = _convos.doc(cid).collection('messages').doc(messageId);
+    final safeEmoji = emoji.length > 32 ? emoji.substring(0, 32) : emoji;
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(msgRef);
+      if (!snap.exists) return;
+      final reactions =
+          Map<String, dynamic>.from((snap.data()?['reactions'] ?? {}) as Map);
+      if (reactions[uid] == safeEmoji) {
+        reactions.remove(uid);
+      } else {
+        reactions[uid] = safeEmoji;
+      }
+      tx.update(msgRef, {'reactions': reactions});
+    });
   }
 
-  /// Unsend a message (mark as deleted).
+  /// Unsend a message (mark as deleted). Only the sender can do this.
   Future<void> unsendMessage(String cid, String messageId) async {
     await _convos
         .doc(cid)
         .collection('messages')
         .doc(messageId)
-        .update({'deleted': true, 'text': ''}).catchError((_) {});
+        .update({'deleted': true, 'text': ''});
   }
 
-  /// Delete the entire conversation for the current user.
+  /// Delete the entire conversation for both participants (messages + doc).
   Future<void> deleteConversation(String cid) async {
-    // Delete all messages in the conversation
     final msgs = await _convos.doc(cid).collection('messages').get();
     final batch = _db.batch();
     for (final d in msgs.docs) {
       batch.delete(d.reference);
     }
     batch.delete(_convos.doc(cid));
-    await batch.commit().catchError((_) {});
+    await batch.commit();
   }
 
   /// Forward a message to another user.
   Future<String> forwardMessage(
       AppUser me, String targetUid, String text) async {
-    final cid = convoId(me.uid, targetUid);
     final forwardedText = '➡️ $text';
-    await _convos.doc(cid).set({
-      'members': [me.uid, targetUid],
-      'last': forwardedText,
-      'lastFrom': me.uid,
-      'updatedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-    await _convos.doc(cid).collection('messages').add({
-      'from': me.uid,
-      'text': forwardedText,
-      'deleted': false,
-      'reactions': {},
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    return cid;
+    return sendMessage(me.uid, targetUid, forwardedText);
   }
 
   /// Structured collab request.
@@ -177,17 +213,19 @@ class MessageRepository {
       'actor': me.asAuthor.toMap(),
       'text': 'sent you a collab request',
       'convoId': cid,
-    }).catchError((_) {});
+    });
     return cid;
   }
 
-  Future<void> acceptCollab(String cid) =>
-      _convos.doc(cid).update({'collabAccepted': true}).catchError((_) {});
+  /// Accept the collab request via the server endpoint (marks the conversation
+  /// accepted and awards the one-time bonus atomically).
+  Future<Map<String, dynamic>> acceptCollab(String cid) =>
+      _credits.acceptCollab(cid);
 }
 
 final messageRepositoryProvider = Provider<MessageRepository>((ref) =>
-    MessageRepository(
-        ref.watch(firestoreProvider), ref.watch(socialRepositoryProvider)));
+    MessageRepository(ref.watch(firestoreProvider),
+        ref.watch(socialRepositoryProvider), ref.watch(creditsApiProvider)));
 
 final conversationsProvider = StreamProvider<List<Conversation>>((ref) {
   final auth = ref.watch(authStateProvider).value;

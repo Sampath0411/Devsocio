@@ -97,10 +97,10 @@ class Report {
         id: id,
         status: (m['status'] ?? 'pending') as String,
         reporterUid: (m['reporterUid'] ?? '') as String,
-        type: (m['type'] ?? '') as String,
+        type: ((m['targetType'] ?? m['type'] ?? '') as String),
         targetId: (m['targetId'] ?? '') as String,
         reason: (m['reason'] ?? '') as String,
-        description: (m['description'] ?? '') as String,
+        description: ((m['details'] ?? m['description'] ?? '') as String),
         createdAt: m['createdAt'],
       );
 }

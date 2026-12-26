@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 import 'theme.dart';
 
-const kAdminEmail = 'sampathlox@gmail.com';
+/// Public support inbox used for account-deletion requests (no personal/admin
+/// email is hardcoded in the client).
+const kSupportEmail = 'support@devsocio.app';
+
+/// Platform owner UID. Mirrors `OWNER_UID` in web `src/lib/auth.js` and the
+/// owner branch in `firestore.rules`; owner status is never derived from email.
+const kOwnerUid = 'MQfcNaP1wwfe7v9ZOxwLtsbuRqn2';
 
 /// The six DevSocio post types (mirrors src/components/postTypes.jsx).
 class PostType {
@@ -36,27 +42,31 @@ const kTechStackOptions = [
   'Docker', 'Kubernetes', 'AWS', 'GCP', 'TailwindCSS', 'Figma',
 ];
 
-/// Credit shop items (mirrors the web Credits page rewards).
+/// Credit shop items. Costs and effects are enforced server-side in
+/// `/api/credits` (`SPEND_ACTIONS`) — keep `spendKey` in sync with it.
 class Reward {
-  final String id;
+  final String spendKey;
   final String title;
   final String description;
   final int cost;
   final IconData icon;
-  const Reward(this.id, this.title, this.description, this.cost, this.icon);
+  const Reward(
+      this.spendKey, this.title, this.description, this.cost, this.icon);
 }
 
 const kRewards = <Reward>[
-  Reward('featured', 'Featured Post', 'Pin a post for 7 days', 500,
+  Reward('redeem_featured', 'Featured Post', 'Feature one of your posts for 24h', 200,
       Icons.push_pin),
-  Reward('boost', 'Profile Boost', 'Highlighted in Explore', 200,
+  Reward('redeem_profile_boost', 'Profile Boost', 'Boosted placement for 48h', 150,
       Icons.trending_up),
-  Reward('verified', 'Verified Badge', 'Blue checkmark', 300, Icons.verified),
-  Reward('persona', 'Custom AI Persona', 'Personalize AI replies', 150,
-      Icons.auto_awesome),
-  Reward('aiboost', 'AI Boost', '5 extra AI uses', 100, Icons.bolt),
-  Reward('theme', 'Profile Theme', 'Unlock a premium theme', 250,
+  Reward('redeem_verified_badge', 'Verified Badge',
+      'Requests manual review for a verified badge', 500, Icons.verified),
+  Reward('redeem_ai_persona', 'Custom AI Persona',
+      'Unlock a custom AI persona for your profile', 300, Icons.auto_awesome),
+  Reward('redeem_extra_credits', 'Extra Credits',
+      'Exchange 80 credits for 50 credits back (net -30)', 80, Icons.bolt),
+  Reward('redeem_theme', 'Profile Theme', 'Unlock premium profile themes', 100,
       Icons.palette),
-  Reward('topdev', 'Top Dev Badge', 'Stand out on the leaderboard', 400,
+  Reward('redeem_top_dev', 'Top Dev Badge', 'Permanent Top Dev badge on your profile', 1000,
       Icons.workspace_premium),
 ];

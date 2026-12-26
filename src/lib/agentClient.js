@@ -9,12 +9,11 @@
 // `admin: true` custom claim). Other actions (delete post, resolve report,
 // resolve error) use the client Firestore SDK because the Firestore rules
 // allow them when the caller is the admin.
-import { auth, db } from '../firebase'
+import { auth } from '../firebase'
 import {
-  deletePost, resolveReport, resolveError,
-  findUserUid, getDoc, doc,
+  deletePost, resolveReport, resolveError, findUserUid,
 } from './db'
-import { ADMIN_EMAIL } from './auth'
+import { parseApiError } from './api'
 
 async function adminRequest(body) {
   const user = auth.currentUser
@@ -27,24 +26,30 @@ async function adminRequest(body) {
   })
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const code = data?.error?.code || 'admin_request_failed'
-    const message = data?.error?.message || `Admin request failed (${res.status})`
-    throw new Error(`${code}: ${message}`)
+    const err = parseApiError(data, res.status, 'Admin request failed')
+    throw new Error(`${err.code}: ${err.message}`)
   }
   return data
 }
 
-export async function askAgent(messages, admin) {
+// `admin` is accepted for backwards compatibility but ignored: the server
+// loads the admin's profile from Firestore and verifies the custom claim.
+export async function askAgent(messages, _admin) {
   const user = auth.currentUser
   if (!user) throw new Error('Not signed in')
   const token = await user.getIdToken()
   const res = await fetch('/api/agent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ messages, admin }),
+    body: JSON.stringify({
+      messages: (messages || []).map((m) => ({ role: m.role, content: m.content })),
+    }),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Agent request failed (${res.status})`)
+  if (!res.ok) {
+    const err = parseApiError(data, res.status, 'Agent request failed')
+    throw new Error(err.message)
+  }
   return {
     reply: data.reply || '(no response)',
     proposedActions: data.proposedActions || [],
@@ -75,15 +80,9 @@ async function requireUid(idOrName) {
   return uid
 }
 
-// Is this uid the platform owner? (Protected from ban / flag removal.)
-async function isOwnerUid(uid) {
-  const snap = await getDoc(doc(db, 'users', uid)).catch(() => null)
-  if (!snap || !snap.exists()) return false
-  const d = snap.data()
-  return (d.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() || d.founder === true
-}
-
 // Execute an admin-approved action. Returns a short confirmation string.
+// Owner protections (never ban/demote the owner) are enforced server-side in
+// /api/adminCredits and in Firestore rules, not in client code.
 export async function executeAction(a) {
   const { name, args = {} } = a
   switch (name) {
@@ -99,14 +98,8 @@ export async function executeAction(a) {
     }
     case 'set_user_flag': {
       const uid = await requireUid(args.uid)
-      // The owner can never be banned or stripped of verified/moderator.
-      if (await isOwnerUid(uid)) {
-        if (args.field === 'banned' && args.value === true) throw new Error('Protected: the owner account cannot be banned.')
-        if ((args.field === 'verified' || args.field === 'moderator') && args.value === false) {
-          throw new Error(`Protected: the owner is permanently ${args.field}.`)
-        }
-      }
-      // Route through the server endpoint (Admin SDK, custom-claim checked).
+      // Route through the server endpoint (Admin SDK, custom-claim checked;
+      // the server rejects bans/demotions of the owner account).
       await adminRequest({
         action: 'setUserFlag',
         uid,

@@ -1,11 +1,15 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/constants.dart';
+import '../../core/env.dart';
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/credits_api.dart';
+import '../../data/post_repository.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
 import '../../models/app_user.dart';
@@ -20,6 +24,7 @@ class CreditsScreen extends ConsumerStatefulWidget {
 
 class _CreditsScreenState extends ConsumerState<CreditsScreen> {
   bool _claiming = false;
+  String? _redeemingKey;
 
   Future<void> _dailyLogin() async {
     setState(() => _claiming = true);
@@ -34,7 +39,7 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showToast(context, 'Could not claim (check API_BASE): $e',
+        showToast(context, friendlyError(e, fallback: 'Could not claim right now.'),
             error: true);
       }
     } finally {
@@ -43,17 +48,51 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
   }
 
   Future<void> _redeem(AppUser me, Reward r) async {
+    if (_redeemingKey != null) return;
     if (me.credits < r.cost) {
       showToast(context, 'Not enough credits.', error: true);
       return;
     }
-    await ref.read(userRepositoryProvider).changeCredits(me.uid, -r.cost);
-    if (r.id == 'verified') {
-      await ref
-          .read(userRepositoryProvider)
-          .setFlag(me.uid, 'verified', true);
+    String? targetId;
+    if (r.spendKey == 'redeem_featured') {
+      // Featured Post requires the id of one of the caller's own posts; the
+      // server verifies authorship before charging.
+      try {
+        final posts = await ref.read(userPostsProvider(me.uid).future);
+        if (posts.isEmpty) {
+          if (mounted) {
+            showToast(context, 'Create a post first to feature it.',
+                error: true);
+          }
+          return;
+        }
+        targetId = posts.first.postId;
+      } catch (e) {
+        if (mounted) {
+          showToast(context, friendlyError(e, fallback: 'Could not load your posts.'),
+              error: true);
+        }
+        return;
+      }
     }
-    if (mounted) showToast(context, 'Redeemed: ${r.title}');
+    setState(() => _redeemingKey = r.spendKey);
+    try {
+      final idem =
+          'redeem_${r.spendKey}_${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(0x7fffffff).toRadixString(36)}';
+      await ref.read(creditsApiProvider).spend(
+            spendKey: r.spendKey,
+            targetId: targetId,
+            idempotencyKey: idem,
+          );
+      if (mounted) showToast(context, 'Redeemed: ${r.title}');
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not redeem right now.'),
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _redeemingKey = null);
+    }
   }
 
   @override
@@ -201,11 +240,12 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                         color: AppColors.accent)),
                 trailing: IconButton(
                   icon: const Icon(Icons.copy),
+                  tooltip: 'Copy referral link',
                   onPressed: () {
+                    final link = '${Env.webBaseUrl}/signup?ref=${Uri.encodeQueryComponent(me.username)}';
                     Clipboard.setData(ClipboardData(
-                        text:
-                            'Join me on DevSocio! Use code: ${me.username}'));
-                    showToast(context, 'Referral copied!');
+                        text: 'Join me on DevSocio! Use code: ${me.username}\n$link'));
+                    showToast(context, 'Referral link copied!');
                   },
                 ),
               ),
@@ -235,12 +275,16 @@ class _CreditsScreenState extends ConsumerState<CreditsScreen> {
                     title: Text(r.title),
                     subtitle: Text(r.description),
                     trailing: ElevatedButton(
-                      onPressed: () => _redeem(me, r),
+                      onPressed: _redeemingKey == null
+                          ? () => _redeem(me, r)
+                          : null,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.warning,
                         foregroundColor: Colors.black87,
                       ),
-                      child: Text('${r.cost}'),
+                      child: Text(_redeemingKey == r.spendKey
+                          ? '…'
+                          : '${r.cost}'),
                     ),
                   ),
                 ),

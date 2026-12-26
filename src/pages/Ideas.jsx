@@ -4,16 +4,21 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore'
 import { useToast } from '../components/Toast'
 import { Avatar, StackPill, AIBadge, AILoader, EmptyState, FounderBadge, FounderName } from '../components/ui'
-import { subscribeIdeas, createIdea, investInIdea, requestCollab, deleteIdea } from '../lib/db'
-import { isFounder, isAdmin } from '../lib/auth'
+import { subscribeIdeas, createIdea, requestCollab, deleteIdea } from '../lib/db'
+import { isFounder } from '../lib/auth'
+import { checkContent } from '../lib/filter'
 import { scoreIdea } from '../lib/ai'
+import { errMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
 import { Coins, MessageCircle, Handshake, Lightbulb, Check, Circle, Trash2, Crown } from '../components/icons'
 
 const SORTS = ['Newest', 'Most Invested', 'AI Score', 'Most Discussed']
 
 function ScoreRing({ score }) {
-  const pct = (score / 10) * 100
+  const n = Number(score)
+  const valid = Number.isFinite(n)
+  const safe = valid ? Math.max(0, Math.min(10, n)) : 0
+  const pct = safe * 10
   return (
     <div
       className="grid h-14 w-14 shrink-0 place-items-center rounded-full text-sm font-bold"
@@ -23,7 +28,7 @@ function ScoreRing({ score }) {
         className="grid h-11 w-11 place-items-center rounded-full text-primary font-extrabold"
         style={{ background: '#0D1628' }}
       >
-        {score}
+        {valid ? safe.toFixed(1) : '—'}
       </span>
     </div>
   )
@@ -35,10 +40,12 @@ export function IdeaCard({ idea, onInvest, onCollab }) {
   const competitors = idea.competitors || []
   const toast = useToast()
   const firebaseUser = useStore((s) => s.firebaseUser)
+  const isAdmin = useStore((s) => s.isAdmin)
   const users = useStore((s) => s.users)
-  const authorUser = users.find((u) => u.uid === idea.author?.uid || u.username === idea.author?.username)
+  const authorUid = idea.authorUid || idea.author?.uid
+  const authorUser = users.find((u) => u.uid === authorUid || u.username === idea.author?.username)
   const authorFounder = isFounder(authorUser)
-  const canDelete = !!firebaseUser && (firebaseUser.uid === idea.author?.uid || isAdmin(firebaseUser))
+  const canDelete = !!firebaseUser && (firebaseUser.uid === authorUid || isAdmin)
 
   const removeIdea = async () => {
     try {
@@ -132,11 +139,13 @@ export function IdeaCard({ idea, onInvest, onCollab }) {
 export default function Ideas() {
   const toast = useToast()
   const navigate = useNavigate()
-  const { user, spendCredits } = useStore()
+  const user = useStore((s) => s.user)
+  const spendCredits = useStore((s) => s.spendCredits)
   const [ideas, setIdeas] = useState([])
   const [sort, setSort] = useState('AI Score')
   const [draft, setDraft] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
+  const [investing, setInvesting] = useState(false)
 
   useEffect(() => {
     const unsub = subscribeIdeas(setIdeas)
@@ -162,45 +171,59 @@ export default function Ideas() {
   })
 
   const invest = async (idea) => {
-    if (!(await spendCredits('invest_idea', idea.ideaId))) {
-      toast('Not enough credits to invest', { tone: 'warning' })
-      return
-    }
+    if (investing) return
+    setInvesting(true)
     try {
-      await investInIdea(idea.ideaId, 50)
-    } catch {
-      /* server already debited; idea counter update best-effort */
+      // Atomic server-side: debit 50 credits + bump idea.invested together.
+      const res = await spendCredits('invest_idea', idea.ideaId)
+      if (!res?.ok) {
+        if (res?.code === 'insufficient_funds') toast('Not enough credits to invest', { tone: 'warning' })
+        else toast(res?.message || 'Could not invest — try again', { tone: 'warning' })
+        return
+      }
+      toast(`Invested 50 credits in "${idea.title}"`, { icon: Coins })
+    } finally {
+      setInvesting(false)
     }
-    toast(`Invested 50 credits in "${idea.title}"`, { icon: Coins })
   }
 
   // Post an idea: real AI score + strengths/weaknesses, then persist to Firestore.
   const analyze = async () => {
-    if (!draft.trim()) return
+    const body = draft.trim()
+    if (!body || analyzing) return
+    if (body.length >= 4000) {
+      toast('Idea is too long (max 4000 characters)', { tone: 'warning' })
+      return
+    }
+    if (!checkContent(body).clean) {
+      toast('Idea blocked — contains inappropriate language', { tone: 'warning' })
+      return
+    }
+    if (!user?.uid) return
     setAnalyzing(true)
     try {
-      const ai = await scoreIdea(draft)
-      const title = draft.split(/[.\n]/)[0].slice(0, 60).trim() || 'New idea'
+      const ai = await scoreIdea(body)
+      const title = body.split(/[.\n]/)[0].slice(0, 100).trim() || 'New idea'
       await createIdea({
         title,
-        body: draft.trim(),
+        body,
         author: {
-          uid: user?.uid,
-          username: user?.username,
-          displayName: user?.displayName,
-          avatar: user?.avatar,
+          uid: user.uid,
+          username: user.username,
+          displayName: user.displayName,
+          avatar: user.avatar,
         },
-        authorUid: user?.uid,
-        aiScore: Number(ai.score.toFixed(1)),
+        authorUid: user.uid,
+        aiScore: Number(Math.max(0, Math.min(10, Number(ai.score) || 0)).toFixed(1)),
         strengths: ai.strengths,
         weaknesses: ai.weaknesses,
         competitors: ai.competitors,
-        tags: user?.techStack?.slice(0, 2) || [],
+        tags: user.techStack?.slice(0, 2) || [],
       })
       setDraft('')
       toast('Idea posted — AI score generated!', { icon: Lightbulb })
-    } catch {
-      toast('AI scoring failed — try again in a moment', { tone: 'warning' })
+    } catch (err) {
+      toast(`Could not post idea: ${errMessage(err, 'AI scoring failed — try again')}`, { tone: 'warning' })
     } finally {
       setAnalyzing(false)
     }
@@ -213,7 +236,7 @@ export default function Ideas() {
 
       <div className="card mb-5 space-y-3">
         <textarea className="input min-h-[80px] resize-none" placeholder="Describe your startup or project idea…"
-          value={draft} onChange={(e) => setDraft(e.target.value)} />
+          maxLength={4000} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <div className="flex items-center justify-between">
           {analyzing ? <AILoader label="Scoring your idea…" /> : <span className="text-xs text-text-muted">AI gives market score + 3 strengths + 3 weaknesses</span>}
           <button onClick={analyze} disabled={!draft.trim() || analyzing} className="btn-primary !py-2">

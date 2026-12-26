@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/github_client.dart';
 import '../../data/post_repository.dart';
 import '../../data/social_repository.dart';
@@ -12,6 +13,7 @@ import '../../models/app_user.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/badges.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/ui.dart';
 
 /// Resolves a username to its profile, then shows it.
 final profileByUsernameProvider =
@@ -81,24 +83,6 @@ class _ProfileBody extends ConsumerStatefulWidget {
 }
 
 class _ProfileBodyState extends ConsumerState<_ProfileBody> {
-  String? _reconciledFor;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _reconcile());
-  }
-
-  void _reconcile() {
-    final uid = widget.user.uid;
-    if (uid.isEmpty || _reconciledFor == uid) return;
-    _reconciledFor = uid;
-    final me = ref.read(currentUserProvider).value;
-    ref
-        .read(userRepositoryProvider)
-        .reconcileFollowCounts(uid, myUid: me?.uid);
-  }
-
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
@@ -349,10 +333,13 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   }
 
   Future<void> _open(String url) async {
-    final uri =
-        Uri.tryParse(url.startsWith('http') ? url : 'https://$url');
-    if (uri != null) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final raw = url.trim();
+    if (raw.isEmpty) return;
+    final uri = Uri.tryParse(raw.startsWith('http') ? raw : 'https://$raw');
+    if (uri == null) return;
+    if (uri.scheme != 'https' && uri.scheme != 'http') return;
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      // Ignore: unsupported link.
     }
   }
 }
@@ -405,18 +392,26 @@ class _ActionRow extends ConsumerWidget {
         Expanded(
           child: ElevatedButton(
             onPressed: () async {
-              await ref
-                  .read(userRepositoryProvider)
-                  .setFollow(m.uid, user.uid, !isFollowing);
-              if (!isFollowing) {
-                ref
-                    .read(socialRepositoryProvider)
-                    .pushNotification(user.uid, {
-                  'type': 'follow',
-                  'actorUid': m.uid,
-                  'actor': m.asAuthor.toMap(),
-                  'text': 'started following you',
-                }).catchError((_) {});
+              try {
+                final res = await ref
+                    .read(userRepositoryProvider)
+                    .setFollow(user.uid, !isFollowing);
+                if (res.following) {
+                  ref
+                      .read(socialRepositoryProvider)
+                      .pushNotification(user.uid, {
+                    'type': 'follow',
+                    'actorUid': m.uid,
+                    'actor': m.asAuthor.toMap(),
+                    'text': 'started following you',
+                  });
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  showToast(context,
+                      friendlyError(e, fallback: 'Could not update follow.'),
+                      error: true);
+                }
               }
             },
             style: ElevatedButton.styleFrom(

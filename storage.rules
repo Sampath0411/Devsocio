@@ -1,15 +1,29 @@
 rules_version = '2';
 // DevSocio Cloud Storage rules — avatars and post/idea images.
 // Images are public-read (they're shown in feeds/profiles); a signed-in user
-// may only write into their own folder, images only, max 8 MB.
+// may only create/update files in their own folder, raster images only
+// (no SVG — stored XSS), max 8 MB. Owners (or admins) can delete their files.
 service firebase.storage {
   match /b/{bucket}/o {
     match /uploads/{userId}/{allPaths=**} {
       allow read: if true;
-      allow write: if request.auth != null
-                   && request.auth.uid == userId
-                   && request.resource.size < 8 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType in [
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+          'image/gif'
+        ];
+
+      // Delete: owner, or an admin (custom claim). Does not touch
+      // request.resource, so deleting a missing object is safe.
+      allow delete: if request.auth != null
+        && (request.auth.uid == userId || request.auth.token.admin == true);
     }
   }
 }

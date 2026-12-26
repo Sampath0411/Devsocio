@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore'
+import { db } from '../firebase'
 import { useToast } from '../components/Toast'
 import PostCard from '../components/PostCard'
 import { Avatar, LevelBadge, StackPill, EmptyState, SocialLinks, VerifiedTick, ModBadge, FounderBadge, FounderName } from '../components/ui'
 import { isFounder } from '../lib/auth'
-import { fetchProfileByUsername, requestCollab, isOnline, subscribeIdeas, investInIdea, fetchFollowingUids, fetchFollowersUids, updateProfileDoc } from '../lib/db'
+import { fetchProfileByUsername, requestCollab, isOnline, subscribeIdeas, subscribeUserPosts, fetchFollowingUids, fetchFollowersUids, getDoc, doc } from '../lib/db'
+import { cssImageUrl, safeGradient } from '../lib/url'
 import { fetchRepos } from '../lib/github'
 import { achievementsFor } from '../lib/achievements'
 import { IdeaCard } from './Ideas'
@@ -24,6 +26,7 @@ export default function Profile() {
   const { user: me, posts, users, following, toggleFollow, saved, spendCredits } = useStore()
 
   const [ideas, setIdeas] = useState([])
+  const [authorPosts, setAuthorPosts] = useState([])
   const [followsModal, setFollowsModal] = useState({ open: false, type: '', list: [], loading: false })
 
   useEffect(() => {
@@ -37,10 +40,18 @@ export default function Profile() {
         ? await fetchFollowingUids(profile.uid)
         : await fetchFollowersUids(profile.uid)
 
-      const list = uids.map((uid) => {
-        const found = users.find((u) => u.uid === uid)
-        return found || { uid, username: uid, displayName: 'Developer', avatar: undefined }
-      })
+      const byUid = new Map((users || []).map((u) => [u.uid, u]))
+      // The directory only loads the first N users; fetch any missing profiles
+      // directly by uid so the modal never shows raw UIDs as usernames.
+      const list = await Promise.all(uids.map(async (uid) => {
+        const found = byUid.get(uid)
+        if (found) return found
+        try {
+          const snap = await getDoc(doc(db, 'users', uid))
+          if (snap.exists()) return snap.data()
+        } catch { /* ignore */ }
+        return { uid, username: null, displayName: 'Unknown user', avatar: undefined }
+      }))
       setFollowsModal({ open: true, type, list, loading: false })
     } catch {
       setFollowsModal({ open: true, type, list: [], loading: false })
@@ -59,14 +70,12 @@ export default function Profile() {
   }
 
   const invest = async (idea) => {
-    if (!(await spendCredits('invest_idea', idea.ideaId))) {
-      toast('Not enough credits to invest', { tone: 'warning' })
+    // Atomic server-side: debit 50 credits + bump idea.invested together.
+    const res = await spendCredits('invest_idea', idea.ideaId)
+    if (!res?.ok) {
+      if (res?.code === 'insufficient_funds') toast('Not enough credits to invest', { tone: 'warning' })
+      else toast(res?.message || 'Could not invest — try again', { tone: 'warning' })
       return
-    }
-    try {
-      await investInIdea(idea.ideaId, 50)
-    } catch {
-      /* server already debited; idea counter update best-effort */
     }
     toast(`Invested 50 credits in "${idea.title}"`, { icon: Coins })
   }
@@ -97,49 +106,6 @@ export default function Profile() {
     return () => { alive = false }
   }, [username, users, me])
 
-  // Self-healing: reconcile follower/following counts with the database truth.
-  useEffect(() => {
-    if (!profile?.uid) return
-    let alive = true
-
-    const heal = async () => {
-      try {
-        const [followingUids, followersUids] = await Promise.all([
-          fetchFollowingUids(profile.uid),
-          fetchFollowersUids(profile.uid)
-        ])
-
-        if (!alive) return
-
-        const actualFollowing = followingUids.length
-        const actualFollowers = followersUids.length
-
-        const patch = {}
-        if (profile.uid === me?.uid && profile.followingCount !== actualFollowing) {
-          patch.followingCount = actualFollowing
-        }
-        if (profile.followersCount !== actualFollowers) {
-          patch.followersCount = actualFollowers
-        }
-
-        if (Object.keys(patch).length > 0) {
-          const { saveProfileFields } = useStore.getState()
-          if (profile.uid === me?.uid) {
-            await saveProfileFields(patch)
-          } else {
-            await updateProfileDoc(profile.uid, patch)
-          }
-        }
-      } catch (err) {
-        // ignore
-      }
-    }
-
-    heal()
-
-    return () => { alive = false }
-  }, [profile?.uid, me?.uid])
-
   const [tab, setTab] = useState('Posts')
   const [repos, setRepos] = useState([])
   const [repoErr, setRepoErr] = useState(false)
@@ -158,6 +124,13 @@ export default function Profile() {
     if (!isMe && tab === 'Saved') setTab('Posts')
   }, [isMe, tab])
 
+  // Load the profile owner's own posts (not just the latest 50 global ones).
+  useEffect(() => {
+    setAuthorPosts([])
+    if (!profile?.uid) return undefined
+    return subscribeUserPosts(profile.uid, setAuthorPosts)
+  }, [profile?.uid])
+
   // Pull the developer's real GitHub repos when the Projects tab opens.
   useEffect(() => {
     setRepos([]); setRepoErr(false)
@@ -175,18 +148,21 @@ export default function Profile() {
   }
 
   const isFollowing = following[profile.uid]
-  const userPosts = posts.filter((p) => p.author?.username === profile.username)
+  const fallbackPosts = posts.filter(
+    (p) => p.authorUid === profile.uid || (!p.authorUid && p.author?.username === profile.username),
+  )
+  const userPosts = authorPosts.length ? authorPosts : fallbackPosts
   const savedPosts = posts.filter((p) => saved[p.postId])
   const userIdeas = ideas.filter((i) => i.authorUid === profile.uid || i.author?.username === profile.username)
   const links = profile.links || {}
 
-  return (
+      const coverBg = cssImageUrl(profile.coverUrl)
+      const gradient = safeGradient(profile.banner) || 'linear-gradient(135deg, #14213D 0%, #1A2B4E 50%, #0D1628 100%)'
+      return (
     <div className="mx-auto w-full max-w-2xl">
       <div
         className="h-36 w-full rounded-card bg-cover bg-center"
-        style={profile.coverUrl
-          ? { backgroundImage: `url(${profile.coverUrl})` }
-          : { background: profile.banner || 'linear-gradient(135deg, #14213D 0%, #1A2B4E 50%, #0D1628 100%)' }}
+        style={coverBg ? { backgroundImage: coverBg } : { background: gradient }}
       />
 
       <div className="-mt-10 px-2">
@@ -264,7 +240,7 @@ export default function Profile() {
           <div className="mt-4 flex gap-6 text-sm">
             <Stat label="Posts" value={Math.max(0, profile.postsCount ?? userPosts.length)} />
             <Stat label="Followers" value={Math.max(0, profile.followersCount ?? 0)} onClick={() => openFollowsModal('Followers')} />
-            <Stat label="Following" value={isMe ? Object.keys(following).length : Math.max(0, profile.followingCount ?? 0)} onClick={() => openFollowsModal('Following')} />
+            <Stat label="Following" value={isMe ? Math.max(profile.followingCount ?? 0, Object.keys(following).length) : Math.max(0, profile.followingCount ?? 0)} onClick={() => openFollowsModal('Following')} />
             {isMe && (
               <span className="flex items-center gap-1.5">
                 <Coins size={16} className="text-primary" />
@@ -414,18 +390,26 @@ function FollowsModal({ open, onClose, type, list, loading, following, toggleFol
             const isMe = me?.uid === u.uid
             return (
               <div key={u.uid} className="flex items-center gap-3 rounded-input px-3 py-2 hover:bg-surface-2 transition-colors">
-                <Link to={`/profile/${u.username}`} onClick={onClose} className="shrink-0">
-                  <Avatar src={u.avatar} alt={u.displayName} size={36} />
-                </Link>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    to={`/profile/${u.username}`}
-                    onClick={onClose}
-                    className="block truncate text-sm font-bold text-white hover:text-primary transition-colors"
-                  >
-                    {u.displayName}
+                {u.username ? (
+                  <Link to={`/profile/${u.username}`} onClick={onClose} className="shrink-0">
+                    <Avatar src={u.avatar} alt={u.displayName} size={36} />
                   </Link>
-                  <span className="block truncate text-xs text-text-muted">@{u.username}</span>
+                ) : (
+                  <span className="shrink-0"><Avatar src={u.avatar} alt={u.displayName} size={36} /></span>
+                )}
+                <div className="min-w-0 flex-1">
+                  {u.username ? (
+                    <Link
+                      to={`/profile/${u.username}`}
+                      onClick={onClose}
+                      className="block truncate text-sm font-bold text-white hover:text-primary transition-colors"
+                    >
+                      {u.displayName || 'Unknown user'}
+                    </Link>
+                  ) : (
+                    <span className="block truncate text-sm font-bold text-text-muted">Unknown user</span>
+                  )}
+                  <span className="block truncate text-xs text-text-muted">@{u.username || 'unknown'}</span>
                 </div>
                 {!isMe && (
                   <button

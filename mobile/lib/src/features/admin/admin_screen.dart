@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/admin_claims.dart';
 import '../../core/theme.dart';
 import '../../data/agent_client.dart';
+import '../../data/api_error.dart';
 import '../../data/post_repository.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
@@ -17,7 +19,15 @@ class AdminScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final me = ref.watch(currentUserProvider).value;
-    if (me == null || !me.isAdmin) {
+    // Admin access is derived ONLY from the Firebase ID token's `admin` claim.
+    final claimsAsync = ref.watch(adminClaimsProvider);
+    if (claimsAsync.isLoading && claimsAsync.value == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Admin')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (me == null || claimsAsync.value?.isAdmin != true) {
       return Scaffold(
         appBar: AppBar(title: const Text('Admin')),
         body: const Center(
@@ -118,12 +128,12 @@ class _AdminUserTile extends ConsumerWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _flagChip('Verified', user.verified,
-                (v) => repo.setFlag(user.uid, 'verified', v)),
-            _flagChip('Moderator', user.moderator,
-                (v) => repo.setFlag(user.uid, 'moderator', v)),
-            _flagChip('Banned', user.banned,
-                (v) => repo.setFlag(user.uid, 'banned', v),
+            _flagChip(context, 'Verified', user.verified,
+                (v) => repo.adminSetFlag(user.uid, 'verified', v)),
+            _flagChip(context, 'Moderator', user.moderator,
+                (v) => repo.adminSetFlag(user.uid, 'moderator', v)),
+            _flagChip(context, 'Banned', user.banned,
+                (v) => repo.adminSetFlag(user.uid, 'banned', v),
                 danger: true, disabled: user.founder),
           ],
         ),
@@ -131,11 +141,13 @@ class _AdminUserTile extends ConsumerWidget {
         Row(
           children: [
             OutlinedButton(
-                onPressed: () => repo.changeCredits(user.uid, 50),
+                onPressed: () =>
+                    _adjust(context, () => repo.adminAdjustCredits(user.uid, 50)),
                 child: const Text('+50')),
             const SizedBox(width: 8),
             OutlinedButton(
-                onPressed: () => repo.changeCredits(user.uid, -50),
+                onPressed: () =>
+                    _adjust(context, () => repo.adminAdjustCredits(user.uid, -50)),
                 child: const Text('-50')),
             const SizedBox(width: 8),
             OutlinedButton(
@@ -147,12 +159,29 @@ class _AdminUserTile extends ConsumerWidget {
     );
   }
 
-  Widget _flagChip(String label, bool value, void Function(bool) onChanged,
+  Future<void> _adjust(BuildContext context, Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      if (context.mounted) {
+        showToast(context, friendlyError(e, fallback: 'Action failed.'),
+            error: true);
+      }
+    }
+  }
+
+  Widget _flagChip(
+      BuildContext context, String label, bool value,
+      Future<void> Function(bool) onChanged,
       {bool danger = false, bool disabled = false}) {
     return FilterChip(
       label: Text(label),
       selected: value,
-      onSelected: disabled ? null : onChanged,
+      onSelected: disabled
+          ? null
+          : (v) {
+              _adjust(context, () => onChanged(v));
+            },
       selectedColor:
           (danger ? AppColors.danger : AppColors.primary).withValues(alpha: 0.3),
       checkmarkColor: danger ? AppColors.danger : AppColors.primary,
@@ -184,7 +213,14 @@ class _AdminUserTile extends ConsumerWidget {
       ),
     );
     if (value != null) {
-      await ref.read(userRepositoryProvider).setCredits(user.uid, value);
+      try {
+        await ref.read(userRepositoryProvider).adminSetCredits(user.uid, value);
+      } catch (e) {
+        if (context.mounted) {
+          showToast(context, friendlyError(e, fallback: 'Could not set credits.'),
+              error: true);
+        }
+      }
     }
   }
 }
@@ -211,6 +247,7 @@ class _ReportsTab extends ConsumerWidget {
                         child: ListTile(
                           title: Text('${r.type} · ${r.reason}'),
                           subtitle: Text(
+                              '${r.description.isEmpty ? '' : '${r.description}\n'}'
                               'target: ${r.targetId}\nstatus: ${r.status}'),
                           isThreeLine: true,
                           trailing: r.status == 'pending'
@@ -221,20 +258,42 @@ class _ReportsTab extends ConsumerWidget {
                                       icon: const Icon(Icons.delete_outline,
                                           color: AppColors.danger),
                                       onPressed: () async {
-                                        if (r.type == 'post') {
-                                          await ref
-                                              .read(postRepositoryProvider)
-                                              .deletePost(r.targetId);
+                                        try {
+                                          if (r.type == 'post') {
+                                            await ref
+                                                .read(postRepositoryProvider)
+                                                .deletePost(r.targetId);
+                                          }
+                                          await social.resolveReport(
+                                              r.id, 'removed');
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showToast(
+                                                context,
+                                                friendlyError(e,
+                                                    fallback: 'Action failed.'),
+                                                error: true);
+                                          }
                                         }
-                                        await social.resolveReport(
-                                            r.id, 'removed');
                                       },
                                     ),
                                     IconButton(
                                       icon: const Icon(Icons.check,
                                           color: AppColors.success),
-                                      onPressed: () =>
-                                          social.resolveReport(r.id, 'reviewed'),
+                                      onPressed: () async {
+                                        try {
+                                          await social.resolveReport(
+                                              r.id, 'reviewed');
+                                        } catch (e) {
+                                          if (context.mounted) {
+                                            showToast(
+                                                context,
+                                                friendlyError(e,
+                                                    fallback: 'Action failed.'),
+                                                error: true);
+                                          }
+                                        }
+                                      },
                                     ),
                                   ],
                                 )
@@ -277,7 +336,19 @@ class _ErrorsTab extends ConsumerWidget {
                               ? IconButton(
                                   icon: const Icon(Icons.check,
                                       color: AppColors.success),
-                                  onPressed: () => social.resolveError(e.id),
+                                  onPressed: () async {
+                                    try {
+                                      await social.resolveError(e.id);
+                                    } catch (err) {
+                                      if (context.mounted) {
+                                        showToast(
+                                            context,
+                                            friendlyError(err,
+                                                fallback: 'Action failed.'),
+                                            error: true);
+                                      }
+                                    }
+                                  },
                                 )
                               : null,
                         ),
@@ -321,15 +392,20 @@ class _CopilotTabState extends ConsumerState<_CopilotTab> {
       _suggestions = [];
     });
     try {
-      final reply = await ref.read(agentClientProvider).ask(_history, me);
+      final reply = await ref.read(agentClientProvider).ask(_history);
+      if (!mounted) return;
       setState(() {
         _history.add({'role': 'assistant', 'content': reply.reply});
         _pending = reply.proposedActions;
         _suggestions = reply.suggestions;
       });
     } catch (e) {
-      setState(() => _history
-          .add({'role': 'assistant', 'content': 'Error: $e'}));
+      if (!mounted) return;
+      setState(() => _history.add({
+            'role': 'assistant',
+            'content': friendlyError(e,
+                fallback: 'The Copilot is unavailable right now.'),
+          }));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -343,7 +419,10 @@ class _CopilotTabState extends ConsumerState<_CopilotTab> {
         setState(() => _pending = _pending.where((x) => x != a).toList());
       }
     } catch (e) {
-      if (mounted) showToast(context, '$e', error: true);
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Action failed.'),
+            error: true);
+      }
     }
   }
 

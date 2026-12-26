@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useToast } from '../components/Toast'
 import { emailSignup, googleLogin, githubLogin, authErrorMessage, validateUsername } from '../lib/auth'
 import { earnCredits } from '../lib/credits'
+import { errMessage } from '../lib/api'
 import { AuthShell, Divider } from './Login'
 import { motion } from 'framer-motion'
 import { StackPill } from '../components/ui'
@@ -38,7 +39,10 @@ export default function Signup() {
     try {
       const { awarded } = await earnCredits('referral_signup')
       if (awarded) toast('+150 referral bonus applied!', { tone: 'success' })
-    } catch { /* server unavailable — no client fallback (rules block writes) */ }
+      else toast('Referral code not applied (invalid or already used)', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Referral bonus could not be applied — you can try again later'), { tone: 'warning' })
+    }
   }
 
   const oauth = async (fn) => {
@@ -59,6 +63,10 @@ export default function Signup() {
     e?.preventDefault()
     const usernameErr = validateUsername(form.username)
     if (usernameErr) { toast(usernameErr, { tone: 'warning' }); return }
+    if (!form.password || form.password.length < 8) {
+      toast('Password must be at least 8 characters', { tone: 'warning' })
+      return
+    }
     setBusy(true)
     try {
       await emailSignup({ ...form, referredBy: form.ref || null })
@@ -99,7 +107,8 @@ export default function Signup() {
         </div>
         <input className="input" type="email" placeholder="Email" required value={form.email}
           onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        <input className="input" type="password" placeholder="Password (min 6 chars)" required value={form.password}
+        <input className="input" type="password" placeholder="Password (min 8 chars)" required minLength={8}
+          autoComplete="new-password" value={form.password}
           onChange={(e) => setForm({ ...form, password: e.target.value })} />
 
         <div>
@@ -143,6 +152,9 @@ export default function Signup() {
 
       <p className="text-center text-sm text-text-muted">
         Already have an account? <Link to="/login" className="font-semibold text-primary hover:underline">Log in</Link>
+      </p>
+      <p className="text-center text-[11px] leading-relaxed text-text-muted">
+        By creating an account you agree to DevSocio&apos;s Terms of Service and Privacy Policy.
       </p>
     </AuthShell>
   )

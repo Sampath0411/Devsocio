@@ -26,3 +26,10 @@ DevSocio_CODEBASE_ANALYSIS_REPORT.md
 
 # Temp exports
 test.csv
+
+# Committed Flutter/Gradle build output
+mobile/android/build/
+mobile/build/
+mobile/ios/build/
+mobile/android/.gradle/
+

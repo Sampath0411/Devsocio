@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { fetchGithubProfile, fetchRepos, refreshRepos, repoStats } from '../lib/github'
+import { isSafeHttpUrl, normalizeHttpUrl } from '../lib/url'
 import { Avatar } from './ui'
 import { formatNum } from '../lib/time'
 import { GithubMark, Star, X, Plus, Check, Trash2, Circle, Search, Link2, Eye } from './icons'
@@ -12,8 +13,10 @@ const toProject = (r) => ({
 
 // Self-contained GitHub showcase manager used in Edit Profile.
 // `link` = stored {platform,url,handle}; `projects` = featured list.
-export default function GithubManager({ link, projects, onLink, onProjects }) {
+export default function GithubManager({ link, projects: rawProjects, onLink, onProjects }) {
   const handle = link?.handle
+  const projects = Array.isArray(rawProjects) ? rawProjects : []
+  const safeLinkUrl = isSafeHttpUrl(link?.url) ? link.url : (handle ? `https://github.com/${encodeURIComponent(handle)}` : '#')
   const [profile, setProfile] = useState(null)
   const [repos, setRepos] = useState([])
   const [input, setInput] = useState('')
@@ -35,7 +38,10 @@ export default function GithubManager({ link, projects, onLink, onProjects }) {
   const connect = async () => {
     const raw = input.trim().replace(/^@/, '')
     const h = raw.includes('github.com') ? (raw.split('github.com/')[1] || '').split('/')[0].trim() : raw
-    if (!h) return
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/.test(h)) {
+      setErr('Enter a valid GitHub username.')
+      return
+    }
     setBusy(true); setErr('')
     try {
       const [p, r] = await Promise.all([fetchGithubProfile(h), fetchRepos(h)])
@@ -60,8 +66,15 @@ export default function GithubManager({ link, projects, onLink, onProjects }) {
     onProjects(next)
   }
   const addManual = () => {
-    if (!manual.name.trim() || !manual.url.trim() || isAdded(manual.url)) return
-    onProjects([...projects, { ...manual, source: 'manual' }])
+    const name = manual.name.trim().slice(0, 80)
+    const url = normalizeHttpUrl(manual.url)
+    if (!name || !url || isAdded(url)) return
+    onProjects([...projects, {
+      name,
+      url,
+      description: manual.description.trim().slice(0, 200),
+      source: 'manual',
+    }])
     setManual({ name: '', url: '', description: '' })
   }
   const refresh = async () => {
@@ -113,7 +126,7 @@ export default function GithubManager({ link, projects, onLink, onProjects }) {
                 {formatNum(profile?.publicRepos ?? repos.length)} repos · {formatNum(stats.stars)} ★ · {formatNum(stats.forks)} forks
               </p>
             </div>
-            <a href={link.url} target="_blank" rel="noreferrer" className="btn-ghost !py-1.5 text-xs"><Eye size={13} /> Profile</a>
+            <a href={safeLinkUrl} target="_blank" rel="noreferrer" className="btn-ghost !py-1.5 text-xs"><Eye size={13} /> Profile</a>
             <button type="button" onClick={disconnect} className="btn-ghost !py-1.5 text-xs text-danger">Disconnect</button>
           </div>
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
 import '../../widgets/avatar.dart';
@@ -69,15 +70,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
       // Follow selected users.
       for (final targetUid in _followUids) {
-        await ref
-            .read(userRepositoryProvider)
-            .setFollow(me.uid, targetUid, true);
+        await ref.read(userRepositoryProvider).setFollow(targetUid, true);
         ref.read(socialRepositoryProvider).pushNotification(targetUid, {
           'type': 'follow',
-          'actorUid': me.uid,
           'actor': me.asAuthor.toMap(),
           'text': 'started following you',
-        }).catchError((_) {});
+        });
       }
 
       // Mark onboarding as done.
@@ -89,7 +87,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       }
     } catch (e) {
       if (mounted) {
-        showToast(context, 'Could not save: $e', error: true);
+        showToast(context, friendlyError(e, fallback: 'Could not save profile.'),
+            error: true);
         // don't redirect on error — let the user retry
       }
     } finally {

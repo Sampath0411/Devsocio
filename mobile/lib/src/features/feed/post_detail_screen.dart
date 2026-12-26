@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/post_repository.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
 import '../../models/post.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/ui.dart';
 
 class PostDetailScreen extends ConsumerStatefulWidget {
   final String postId;
@@ -32,12 +34,21 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
     final me = ref.read(currentUserProvider).value;
     final text = _comment.text.trim();
     if (me == null || text.isEmpty) return;
+    if (text.length >= 2000) {
+      showToast(context, 'Comment is too long (max 2000 characters).',
+          error: true);
+      return;
+    }
+    if (me.banned) {
+      showToast(context, 'Your account cannot comment.', error: true);
+      return;
+    }
     setState(() => _sending = true);
     try {
       await ref.read(postRepositoryProvider).addComment(post.postId, {
         'authorUid': me.uid,
         'author': me.asAuthor.toMap(),
-        'content': text,
+        'text': text,
       });
       _comment.clear();
       final social = ref.read(socialRepositoryProvider);
@@ -45,25 +56,32 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       if (post.authorUid != me.uid) {
         social.pushNotification(post.authorUid, {
           'type': 'comment',
-          'actorUid': me.uid,
           'actor': me.asAuthor.toMap(),
           'text': 'commented on your post',
           'postId': post.postId,
-        }).catchError((_) {});
+        });
       }
       // Notify @mentions.
       final users = ref.read(usersProvider).value ?? const [];
+      final notified = <String>{};
       for (final handle in parseMentions(text)) {
         final hit = users.where((u) => u.username.toLowerCase() == handle);
-        if (hit.isNotEmpty && hit.first.uid != me.uid) {
+        if (hit.isNotEmpty &&
+            hit.first.uid != me.uid &&
+            hit.first.uid != post.authorUid &&
+            notified.add(hit.first.uid)) {
           social.pushNotification(hit.first.uid, {
             'type': 'mention',
-            'actorUid': me.uid,
             'actor': me.asAuthor.toMap(),
             'text': 'mentioned you in a comment',
             'postId': post.postId,
-          }).catchError((_) {});
+          });
         }
+      }
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not post comment.'),
+            error: true);
       }
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -80,7 +98,8 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
       appBar: AppBar(title: const Text('Post')),
       body: postAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(
+            child: Text(friendlyError(e, fallback: 'Could not load this post.'))),
         data: (post) {
           if (post == null) {
             return const Center(
@@ -94,10 +113,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                   children: [
                     PostCard(post: post, showOpenButton: false),
                     const Divider(color: AppColors.border),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
                       child: Text('Comments',
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontWeight: FontWeight.w700, fontSize: 15)),
                     ),
                     commentsAsync.when(
@@ -138,8 +157,10 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
                             controller: _comment,
                             minLines: 1,
                             maxLines: 4,
+                            maxLength: 1999,
                             decoration: const InputDecoration(
-                                hintText: 'Add a comment... @mention someone'),
+                                hintText: 'Add a comment... @mention someone',
+                                counterText: ''),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -165,22 +186,50 @@ class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
   }
 }
 
-class _CommentTile extends ConsumerWidget {
+class _CommentTile extends ConsumerStatefulWidget {
   final String postId;
-  final dynamic comment;
+  final Comment comment;
   const _CommentTile({required this.postId, required this.comment});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CommentTile> createState() => _CommentTileState();
+}
+
+class _CommentTileState extends ConsumerState<_CommentTile> {
+  bool _busy = false;
+
+  Future<void> _toggleLike(bool liked) async {
+    final me = ref.read(currentUserProvider).value;
+    if (me == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(postRepositoryProvider)
+          .setCommentLike(widget.postId, widget.comment.id, me.uid, !liked);
+    } catch (e) {
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Could not update like.'),
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final me = ref.watch(currentUserProvider).value;
+    final likedIds = ref.watch(myCommentLikesProvider).value ?? const <String>{};
+    final liked = likedIds.contains(widget.comment.id);
+    final c = widget.comment;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: () => context.push('/profile/${comment.author.username}'),
-            child: Avatar(url: comment.author.avatar, size: 34),
+            onTap: () => context.push('/profile/${c.author.username}'),
+            child: Avatar(url: c.author.avatar, size: 34),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -189,31 +238,34 @@ class _CommentTile extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Text(comment.author.displayName,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 13)),
+                    Flexible(
+                      child: Text(c.author.displayName,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 13)),
+                    ),
                     const SizedBox(width: 6),
-                    if (comment.createdAtDate != null)
-                      Text(timeago.format(comment.createdAtDate!),
+                    if (c.createdAtDate != null)
+                      Text(timeago.format(c.createdAtDate!),
                           style: const TextStyle(
                               color: AppColors.textMuted, fontSize: 11)),
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(comment.content),
+                Text(c.text),
               ],
             ),
           ),
           GestureDetector(
-            onTap: me == null
-                ? null
-                : () => ref.read(postRepositoryProvider).setCommentLike(
-                    postId, comment.id, me.uid, true),
+            onTap: me == null ? null : () => _toggleLike(liked),
             child: Column(
               children: [
-                const Icon(Icons.favorite_border,
-                    size: 16, color: AppColors.textMuted),
-                Text('${comment.likesCount}',
+                Icon(
+                  liked ? Icons.favorite : Icons.favorite_border,
+                  size: 16,
+                  color: liked ? AppColors.danger : AppColors.textMuted,
+                ),
+                Text('${c.likesCount}',
                     style: const TextStyle(
                         fontSize: 11, color: AppColors.textMuted)),
               ],

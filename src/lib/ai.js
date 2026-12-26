@@ -1,19 +1,16 @@
 // AI layer — DevSocio's "AI-native" features (PRD §4).
 //
-// In production the browser calls our own serverless proxy at /api/ai, which
-// holds the OpenRouter key server-side (see api/ai.js) — the key is NEVER in the
-// shipped bundle. During local `vite dev` (no serverless runtime) we call
-// OpenRouter directly using a VITE_ key; that branch is dead-code-eliminated
-// from production builds, so the dev key never ships. Every caller has a local
-// fallback so the UI never breaks.
+// The browser ALWAYS calls our own serverless proxy at /api/ai, which holds
+// the OpenRouter key server-side (see api/ai.js) and enforces auth + rate
+// limits. No AI provider key ever ships in the client bundle. Every caller has
+// a local fallback so the UI never breaks if the proxy is unavailable.
 
 import { auth } from '../firebase'
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+import { apiErrorMessage } from './api'
 
 export const aiEnabled = () => true
 
-// --- Production path: call our serverless proxy (key stays on the server) ---
+// Call our serverless proxy (key stays on the server).
 async function chatViaProxy(messages, { temperature, maxTokens }) {
   const token = await auth?.currentUser?.getIdToken()
   const res = await fetch('/api/ai', {
@@ -21,85 +18,49 @@ async function chatViaProxy(messages, { temperature, maxTokens }) {
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ messages, temperature, maxTokens }),
   })
+  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.error || `AI request failed (${res.status})`)
+    throw new Error(apiErrorMessage(data, res.status, 'AI request failed'))
   }
-  const data = await res.json()
   if (!data.text) throw new Error('Empty AI response')
   return data.text
 }
 
-// --- Dev-only path: call OpenRouter directly so `vite dev` works offline of Vercel ---
-async function chatDirect(messages, { temperature, maxTokens }) {
-  const API_URL = 'https://openrouter.ai/api/v1/chat/completions'
-  const API_KEY = import.meta.env.VITE_OPENROUTER_API_KEY || ''
-  const MODEL = import.meta.env.VITE_OPENROUTER_MODEL || 'openai/gpt-oss-120b:free'
-  const FALLBACK_MODELS = [
-    'openai/gpt-oss-120b:free',
-    'openai/gpt-oss-20b:free',
-    'google/gemma-2-9b-it:free',
-    'meta-llama/llama-3.3-70b-instruct:free',
-  ]
-  if (!API_KEY) throw new Error('Set VITE_OPENROUTER_API_KEY in .env for local AI dev')
+async function chat(messages, { temperature = 0.7, maxTokens = 500 } = {}) {
+  return chatViaProxy(messages, { temperature, maxTokens })
+}
 
-  const once = async (model) => {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${API_KEY}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': window.location.origin,
-        'X-Title': 'DevSocio',
-      },
-      body: JSON.stringify({ model, temperature, max_tokens: maxTokens, messages }),
-    })
-    if (!res.ok) {
-      const e = new Error(`OpenRouter ${res.status}`)
-      e.status = res.status
-      throw e
+// Pull the first JSON object/array out of a model response (handles ```json
+// fences and trailing prose) by matching balanced brackets outside strings.
+function extractJSON(text) {
+  const raw = String(text || '')
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i)
+  const candidate = (fenced ? fenced[1] : raw).trim()
+  const start = candidate.search(/[[{]/)
+  if (start === -1) throw new Error('No JSON found in model output')
+  const open = candidate[start]
+  const close = open === '{' ? '}' : ']'
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < candidate.length; i++) {
+    const ch = candidate[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
     }
-    const data = await res.json()
-    const text = data?.choices?.[0]?.message?.content?.trim()
-    if (!text) throw new Error('Empty response')
-    return text
-  }
-
-  const candidates = [MODEL, ...FALLBACK_MODELS.filter((m) => m !== MODEL)]
-  let lastErr
-  for (const model of candidates) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await once(model)
-      } catch (err) {
-        lastErr = err
-        if (err.status === 429 && attempt === 0) {
-          await sleep(1200)
-          continue
-        }
-        break
+    if (ch === '"') { inString = true; continue }
+    if (ch === open) depth++
+    else if (ch === close) {
+      depth--
+      if (depth === 0) {
+        return JSON.parse(candidate.slice(start, i + 1))
       }
     }
   }
-  throw lastErr || new Error('All OpenRouter models failed')
-}
-
-// In production: call the server proxy (key never leaves the server).
-// In dev: call OpenRouter directly (Vite dead-code-eliminates this from prod builds).
-async function chat(messages, { temperature = 0.7, maxTokens = 500 } = {}) {
-  if (import.meta.env.PROD) {
-    return chatViaProxy(messages, { temperature, maxTokens })
-  }
-  return chatDirect(messages, { temperature, maxTokens })
-}
-
-// Pull the first JSON object/array out of a model response (handles ```json fences).
-function extractJSON(text) {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  const candidate = (fenced ? fenced[1] : text).trim()
-  const start = candidate.search(/[[{]/)
-  if (start === -1) throw new Error('No JSON found in model output')
-  return JSON.parse(candidate.slice(start))
+  throw new Error('Incomplete JSON in model output')
 }
 
 // ---------- §4.1 Post analysis (one short, type-aware line) ----------

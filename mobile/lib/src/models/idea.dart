@@ -1,10 +1,13 @@
 import 'app_user.dart';
 import 'timestamp_util.dart';
 
-/// ideas/{ideaId}
+/// ideas/{ideaId} — contract fields: `title`, `body`, optional `tags`,
+/// `invested`, `comments`.
 class Idea {
   final String ideaId;
-  final String description;
+  final String title;
+  final String body;
+  final List<String> tags;
   final String authorUid;
   final AuthorRef author;
   final int invested;
@@ -17,7 +20,9 @@ class Idea {
 
   const Idea({
     required this.ideaId,
-    required this.description,
+    required this.title,
+    required this.body,
+    this.tags = const [],
     required this.authorUid,
     required this.author,
     required this.invested,
@@ -29,11 +34,16 @@ class Idea {
     required this.createdAt,
   });
 
+  /// Legacy alias for older docs that stored a single `description`.
+  String get description => body.isNotEmpty ? body : title;
+
   DateTime? get createdAtDate => tsToDate(createdAt);
 
   factory Idea.fromMap(String id, Map<String, dynamic> m) => Idea(
         ideaId: id,
-        description: (m['description'] ?? '') as String,
+        title: (m['title'] ?? '') as String,
+        body: ((m['body'] ?? m['description'] ?? '') as String),
+        tags: List<String>.from((m['tags'] ?? const []) as List),
         authorUid: (m['authorUid'] ?? '') as String,
         author: AuthorRef.fromMap(
             m['author'] is Map ? Map<String, dynamic>.from(m['author']) : null),

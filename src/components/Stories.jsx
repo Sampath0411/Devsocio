@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useStore } from '../store/useStore'
 import { useToast } from './Toast'
 import { subscribeStories, createStory, reactToStory, markStoryViewed } from '../lib/db'
+import { errMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
 import { Avatar } from './ui'
 import { Plus, X } from './icons'
@@ -32,25 +33,33 @@ export default function Stories() {
 
   const postStory = async () => {
     const text = draft.trim()
-    if (!text) return
+    if (!text || !user?.uid) return
+    if (text.length > 500) {
+      toast('Story is too long (max 500 characters)', { tone: 'warning' })
+      return
+    }
     setComposing(false)
     setDraft('')
     try {
       await createStory({
-        authorUid: user?.uid,
-        author: { uid: user?.uid, username: user?.username, displayName: user?.displayName, avatar: user?.avatar },
+        authorUid: user.uid,
+        author: { uid: user.uid, username: user.username, displayName: user.displayName, avatar: user.avatar },
         text,
       })
       toast('Story posted — live for 24h', { tone: 'success' })
-    } catch {
-      toast('Could not post story', { tone: 'warning' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not post story'), { tone: 'warning' })
     }
   }
 
   const current = viewer ? viewer.items[viewer.index] : null
   const react = async (emoji) => {
     if (!current || !firebaseUser) return
-    try { await reactToStory(current.storyId, emoji, firebaseUser.uid) } catch { /* ignore */ }
+    try {
+      await reactToStory(current.storyId, emoji, firebaseUser.uid)
+    } catch (err) {
+      toast(errMessage(err, 'Could not react to story'), { tone: 'warning' })
+    }
   }
   const advance = () => {
     if (!viewer) return
@@ -110,10 +119,12 @@ export default function Stories() {
                 <h2 className="font-display text-lg font-bold text-white">Share a story</h2>
                 <button onClick={() => setComposing(false)} className="text-text-muted hover:text-white transition-colors"><X size={18} /></button>
               </div>
-              <textarea className="input min-h-[120px] resize-none" placeholder="What are you building right now?"
+              <textarea className="input min-h-[120px] resize-none" maxLength={500}
+                placeholder="What are you building right now?"
                 value={draft} onChange={(e) => setDraft(e.target.value)} />
-              <div className="flex justify-end">
-                <button onClick={postStory} disabled={!draft.trim()} className="btn-primary">Post story</button>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-text-muted">{draft.length}/500</span>
+                <button onClick={postStory} disabled={!draft.trim()} className="btn-primary disabled:opacity-50">Post story</button>
               </div>
             </motion.div>
           </motion.div>

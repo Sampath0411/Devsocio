@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/admin_claims.dart';
 import '../../core/app_lock.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/auth_repository.dart';
 import '../../data/user_repository.dart';
 import '../../widgets/ui.dart';
@@ -236,12 +238,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    void toggle(String field, bool value) {
-      ref.read(userRepositoryProvider).setFlag(me.uid, field, value);
+    Future<void> toggle(String field, bool value) async {
+      try {
+        await ref
+            .read(userRepositoryProvider)
+            .setPreference(me.uid, field, value);
+      } catch (e) {
+        if (context.mounted) {
+          showToast(context,
+              friendlyError(e, fallback: 'Could not save preference.'),
+              error: true);
+        }
+      }
     }
 
-    bool flag(String key, bool fallback) =>
-        (me.raw[key] as bool?) ?? fallback;
+    bool flag(String key, bool fallback) => me.prefBool(key, fallback);
 
     return Scaffold(
       appBar: AppBar(
@@ -372,7 +383,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          if (me.isAdmin) ...[
+          if (isAdminClaim(ref)) ...[
             const SizedBox(height: 8),
             Card(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -409,8 +420,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   title: const Text('Request account deletion'),
                   onTap: () async {
-                    final uri = Uri.parse(
-                        'mailto:$kAdminEmail?subject=Delete%20my%20DevSocio%20account');
+                    final uri = Uri(
+                      scheme: 'mailto',
+                      path: kSupportEmail,
+                      query: 'subject=Delete%20my%20DevSocio%20account%20(${me.username})',
+                    );
                     if (await canLaunchUrl(uri)) await launchUrl(uri);
                   },
                 ),

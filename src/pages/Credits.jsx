@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore'
 import { useToast } from '../components/Toast'
 import { Avatar } from '../components/ui'
 import { earnCredits } from '../lib/credits'
+import { errMessage } from '../lib/api'
 import { subscribeCreditLog } from '../lib/db'
 import { formatNum } from '../lib/time'
 import { REWARDS, EARN_RULES } from '../data/mock'
@@ -13,26 +14,53 @@ import {
 
 const REWARD_ICONS = { Pin, Rocket, BadgeCheck, Bot, Zap, Palette, Crown }
 
+// Whether a reward is already active/owned, based on server-applied profile
+// fields (the client never writes these itself).
+function isOwned(r, user, now) {
+  if (!user) return false
+  switch (r.spendKey) {
+    case 'redeem_profile_boost':
+      return !!(user.boostUntil && (user.boostUntil.toMillis ? user.boostUntil.toMillis() : Number(user.boostUntil))) && (user.boostUntil.toMillis ? user.boostUntil.toMillis() : Number(user.boostUntil)) > now
+    case 'redeem_verified_badge':
+      return user.verified === true || user.verifiedRequested === true
+    case 'redeem_ai_persona':
+      return user.aiPersonaUnlocked === true
+    case 'redeem_theme':
+      return user.premiumTheme === true
+    case 'redeem_top_dev':
+      return user.topDev === true
+    default:
+      return false
+  }
+}
+
 export default function Credits() {
-  const { user, users, spendCredits, addCredits, saveProfileFields } = useStore()
+  const user = useStore((s) => s.user)
+  const users = useStore((s) => s.users)
+  const posts = useStore((s) => s.posts)
+  const spendCredits = useStore((s) => s.spendCredits)
   const toast = useToast()
   const [copied, setCopied] = useState(false)
   const [tab, setTab] = useState('overview') // 'overview' | 'history'
   const [log, setLog] = useState([])
+  const [redeeming, setRedeeming] = useState('')
+  const [claimingDaily, setClaimingDaily] = useState(false)
 
-  // Subscribe to credit transaction log
+  // Subscribe to credit transaction log (written server-side alongside each
+  // balance change).
   useEffect(() => {
     if (!user?.uid) return
     return subscribeCreditLog(user.uid, setLog)
   }, [user?.uid])
 
-  // Live weekly leaderboard from the user directory, ranked by credits.
+  // Live leaderboard from the user directory, ranked by total credits.
   const leaderboard = [...users]
     .sort((a, b) => (b.credits || 0) - (a.credits || 0))
     .slice(0, 5)
     .map((u, i) => ({ rank: i + 1, user: u, credits: u.credits || 0 }))
 
-  const refLink = `devs.socio/join?ref=${user?.username || 'you'}`
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const refLink = `${origin}/signup?ref=${encodeURIComponent(user?.username || 'you')}`
 
   const copy = () => {
     navigator.clipboard?.writeText(refLink).catch(() => {})
@@ -41,36 +69,53 @@ export default function Credits() {
     toast('Referral link copied!', { icon: Copy })
   }
 
-  // Map a reward → profile field(s) it unlocks, so redemptions actually apply.
-  const REWARD_EFFECT = {
-    r2: { boosted: true },        // Profile Boost
-    r3: { verified: true },       // Verified Badge
-    r4: { aiPersona: true },      // Custom AI Persona
-    r6: { premiumTheme: true },   // Profile Theme
-    r7: { topDev: true },         // "Top Dev" Badge
-  }
-
+  // Redeem via the trusted server: it checks the balance, debits credits and
+  // applies the reward effect atomically. The client never writes profile
+  // fields for rewards — the live profile snapshot reflects the result.
   const redeem = async (r) => {
-    if (user?.[Object.keys(REWARD_EFFECT[r.id] || {})[0]]) {
+    if (redeeming) return
+    const now = Date.now()
+    if (r.spendKey !== 'redeem_extra_credits' && isOwned(r, user, now)) {
       toast(`You already own ${r.name}`, { tone: 'warning' })
       return
     }
-    if (!(await spendCredits(r.spendKey))) {
-      toast('Not enough credits', { tone: 'warning' })
-      return
+    let targetId
+    if (r.spendKey === 'redeem_featured') {
+      const mine = (posts || []).filter((p) => p.authorUid === user?.uid)
+      if (!mine.length) {
+        toast('Create a post first — then you can feature it', { tone: 'warning' })
+        return
+      }
+      targetId = mine[0].postId
     }
-    const effect = REWARD_EFFECT[r.id]
-    if (effect) saveProfileFields(effect)
-    toast(`Redeemed: ${r.name}${effect ? ' — unlocked!' : ''}`, { tone: 'success' })
+    setRedeeming(r.id)
+    try {
+      const idempotencyKey = `redeem_${r.id}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+      const res = await spendCredits(r.spendKey, targetId, { idempotencyKey })
+      if (!res?.ok) {
+        if (res?.code === 'insufficient_funds') {
+          toast('Not enough credits', { tone: 'warning' })
+        } else {
+          toast(res?.message || 'Could not redeem reward', { tone: 'warning' })
+        }
+        return
+      }
+      toast(`Redeemed: ${r.name}${res.duplicate ? ' (already applied)' : ' — unlocked!'}`, { tone: 'success' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not redeem reward'), { tone: 'warning' })
+    } finally {
+      setRedeeming('')
+    }
   }
 
-  // Daily login bonus via the trusted server (server enforces once-per-day);
-  // falls back to a client write if the server isn't configured yet.
+  // Daily login bonus via the trusted server (server enforces once-per-day).
   const dailyLogin = async () => {
+    if (claimingDaily) return
+    setClaimingDaily(true)
     try {
       const { awarded, streak, streakBonus } = await earnCredits('daily_login')
       if (!awarded) {
-        toast('Already claimed today!', { tone: 'warning' })
+        toast('Already claimed today! Come back tomorrow.', { tone: 'warning' })
         return
       }
       if (streakBonus) {
@@ -78,14 +123,14 @@ export default function Credits() {
       } else {
         toast(`+${awarded} daily credits — ${streak} day streak 🔥`, { icon: Coins })
       }
-      // Credits are updated by the server; the onSnapshot subscription will
-      // automatically reflect the new balance. No local write needed.
-    } catch {
-      // Server unavailable — fall back to a local optimistic bump.
-      addCredits(5)
-      toast('+5 daily login bonus! (offline mode)', { icon: Coins })
+    } catch (err) {
+      toast(errMessage(err, 'Could not claim daily bonus — try again'), { tone: 'warning' })
+    } finally {
+      setClaimingDaily(false)
     }
   }
+
+  const now = Date.now()
 
   return (
     <div className="mx-auto w-full max-w-3xl">
@@ -124,15 +169,15 @@ export default function Credits() {
             <p className="mt-1 text-xs text-text-muted">credits available to spend</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <button onClick={dailyLogin} className="btn-ghost text-sm">
-              <Plus size={14} /> Claim daily (+5)
+            <button onClick={dailyLogin} disabled={claimingDaily} className="btn-ghost text-sm disabled:opacity-60">
+              <Plus size={14} /> {claimingDaily ? 'Claiming…' : 'Claim daily (+5)'}
             </button>
             {(user?.loginStreak || 0) > 0 && (
               <p className="text-right text-xs text-text-muted">
                 🔥 {user.loginStreak}-day streak
                 {user.loginStreak % 7 === 0
-                  ? ' — bonus claimed!'
-                  : ` — ${7 - (user.loginStreak % 7)} to bonus`}
+                  ? ' — 7-day bonus earned!'
+                  : ` — ${7 - (user.loginStreak % 7)} days to +100 bonus`}
               </p>
             )}
           </div>
@@ -191,12 +236,14 @@ export default function Credits() {
             </div>
 
             <div className="card">
-              <h2 className="mb-4 flex items-center gap-2 font-display text-sm font-bold text-white">
-                <Trophy size={14} className="text-primary" /> Weekly Leaderboard
+              <h2 className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-white">
+                <Trophy size={14} className="text-primary" /> Top Developers
               </h2>
+              <p className="mb-3 text-[11px] text-text-muted">Ranked by total credits</p>
               <ol className="space-y-3">
+                {leaderboard.length === 0 && <li className="text-xs text-text-muted">No developers yet.</li>}
                 {leaderboard.map((row) => (
-                  <li key={row.rank} className="flex items-center gap-2 text-sm">
+                  <li key={row.user.uid || row.rank} className="flex items-center gap-2 text-sm">
                     <span className={`w-5 text-center text-xs font-bold ${
                       row.rank <= 3 ? 'text-primary' : 'text-text-muted'
                     }`}>
@@ -220,7 +267,8 @@ export default function Credits() {
             {REWARDS.map((r) => {
               const Icon = REWARD_ICONS[r.icon] || Coins
               const affordable = (user?.credits ?? 0) >= r.cost
-              const owned = user?.[Object.keys(REWARD_EFFECT[r.id] || {})[0]]
+              const owned = isOwned(r, user, now)
+              const busy = redeeming === r.id
               return (
                 <div key={r.id} className="card flex flex-col group transition-all hover:border-primary/30">
                   <span
@@ -233,13 +281,13 @@ export default function Credits() {
                   <p className="flex-1 text-xs text-text-muted mt-1">{r.desc}</p>
                   <button
                     onClick={() => redeem(r)}
-                    disabled={!affordable || owned}
+                    disabled={!affordable || owned || !!redeeming}
                     className={`mt-4 ${
                       owned ? 'btn-ghost opacity-60 cursor-default' : affordable ? 'btn-primary' : 'btn-ghost'
                     } w-full justify-center text-xs`}
                   >
                     <Coins size={13} />
-                    {owned ? 'Owned' : `${r.cost} credits`}
+                    {owned ? 'Owned' : busy ? 'Redeeming…' : `${r.cost} credits`}
                   </button>
                 </div>
               )

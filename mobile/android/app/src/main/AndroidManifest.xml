@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Required for biometric (fingerprint) authentication. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <!-- Required on Android 13+ to show notification prompts (optional UX). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="DevSocio"
         android:name="${applicationName}"

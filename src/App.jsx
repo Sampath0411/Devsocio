@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import { AnimatePresence } from 'framer-motion'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth, firebaseInitialized, initAnalytics } from './firebase'
-import { ensureProfile, isAdmin, logout } from './lib/auth'
+import { ensureProfile, hasAdminClaim, logout } from './lib/auth'
 import { reportError } from './lib/errorReporter'
 import {
   subscribeProfile,
@@ -14,7 +14,6 @@ import {
   subscribeMyFollowing,
   touchPresence,
   markOnboardingDone,
-  updateProfileDoc,
 } from './lib/db'
 import { useStore } from './store/useStore'
 import { claimPostMilestone } from './lib/credits'
@@ -80,10 +79,19 @@ function Protected({ children, wide }) {
 
 function AdminOnly({ children }) {
   const firebaseUser = useStore((s) => s.firebaseUser)
+  const isAdmin = useStore((s) => s.isAdmin)
+  const adminResolved = useStore((s) => s.adminResolved)
   const location = useLocation()
   if (!firebaseInitialized) return <Navigate to="/" replace />
   if (!firebaseUser) return <Navigate to="/login" replace state={{ from: location }} />
-  if (!isAdmin(firebaseUser)) return <Navigate to="/feed" replace />
+  if (!adminResolved) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-bg p-6 text-sm text-text-muted">
+        Checking access…
+      </div>
+    )
+  }
+  if (!isAdmin) return <Navigate to="/feed" replace />
   return <Layout wide>{children}</Layout>
 }
 
@@ -128,10 +136,9 @@ function SignupGate() {
 
 // ---- App ----
 export default function App() {
-  const {
-    authReady, setAuthReady, setFirebaseUser, setProfile, clearAuth,
-    setPosts, setUsers, setLikes, setSaved, setFollowing,
-  } = useStore()
+  // Subscribe only to what App itself renders on (avoids re-rendering the
+  // whole route tree on every store change).
+  const authReady = useStore((s) => s.authReady)
   const toast = useToast()
 
   const [showTour, setShowTour] = useState(false)
@@ -152,18 +159,23 @@ export default function App() {
   // Fallback: force authReady after 8s so preloader never hangs dead.
   useEffect(() => {
     const t = setTimeout(() => {
-      const { authReady } = useStore.getState()
-      if (!authReady) setAuthReady(true)
+      if (!useStore.getState().authReady) useStore.getState().setAuthReady(true)
     }, 8000)
     return () => clearTimeout(t)
-  }, [setAuthReady])
+  }, [])
 
   // Init Firebase + auth + subscriptions.
   useEffect(() => {
-    firebaseInitialized
     initAnalytics()
-    const unsubPosts = subscribePosts((posts) => {
+    const {
+      setPosts, setUsers, setLikes, setSaved, setFollowing, setFirebaseUser,
+      setProfile, clearAuth, setIsAdmin, setAdminResolved, setAuthReady, setPostsLoaded,
+    } = useStore.getState()
+    // Posts require a signed-in user under Firestore rules; subscribing before
+    // auth resolves triggers a permanent permission-denied that never retries.
+    const startPosts = () => subscribePosts((posts) => {
       setPosts(posts)
+      setPostsLoaded(true)
       const { firebaseUser: u } = useStore.getState()
       if (!u) return
       const mine = posts.filter((p) => p.authorUid === u.uid)
@@ -183,6 +195,7 @@ export default function App() {
         }
       }
     })
+    let unsubPosts = null
     let unsubUsers = null
     let unsubProfile = null
     let unsubGraph = []
@@ -198,6 +211,7 @@ export default function App() {
       // Drop any previous user-scoped subscriptions (e.g. from a stale
       // onAuthStateChanged null-firing before the actual user resolved).
       unsubUsers?.(); unsubUsers = null
+      unsubPosts?.(); unsubPosts = null
       stopGraph()
       stopPresence()
       setFirebaseUser(u)
@@ -205,46 +219,67 @@ export default function App() {
       // Profile + graph subscriptions load asynchronously behind the shell.
       setAuthReady(true)
       if (u) {
-        // Only after the user is confirmed do we subscribe to Firestore
-        // collections — calling onSnapshot without auth triggers a permanent
-        // permission-denied error that never re-evaluates after sign-in.
-        if (!unsubUsers) unsubUsers = subscribeUsers(setUsers)
+        setPostsLoaded(false)
+        unsubPosts = startPosts()
+        setIsAdmin(false)
+        setAdminResolved(false)
+        // Admin status comes from the `admin: true` custom claim on the ID
+        // token, never from the user's (user-chosen) email address.
+        const claimPromise = hasAdminClaim(u)
+          .then((flag) => {
+            if (auth?.currentUser?.uid === u.uid) {
+              setIsAdmin(flag)
+              setAdminResolved(true)
+            }
+            return flag
+          })
+          .catch(() => {
+            if (auth?.currentUser?.uid === u.uid) {
+              setIsAdmin(false)
+              setAdminResolved(true)
+            }
+            return false
+          })
         touchPresence(u.uid)
         presenceTimer = setInterval(() => touchPresence(u.uid), 60 * 1000)
         unsubGraph = [
           subscribeMyLikes(u.uid, setLikes),
           subscribeMySaves(u.uid, setSaved),
-          subscribeMyFollowing(u.uid, (followingMap) => {
-            setFollowing(followingMap)
-            const actualCount = Object.keys(followingMap).length
-            const currentProfile = useStore.getState().user
-            if (currentProfile && currentProfile.followingCount !== actualCount) {
-              updateProfileDoc(u.uid, { followingCount: actualCount }).catch(() => {})
-            }
-          }),
+          subscribeMyFollowing(u.uid, setFollowing),
         ]
         try {
           const initial = await ensureProfile(u)
-          if (initial.banned && !isAdmin(u)) { await logout(); return }
+          // Guard against a newer auth event (sign-out / account switch).
+          if (auth?.currentUser?.uid !== u.uid) return
+          const adminFlag = await claimPromise
+          if (initial.banned && !adminFlag) { await logout(); return }
           setProfile(initial)
+          // Only after the user profile exists do we subscribe to the user
+          // directory (and all subscriptions require auth to be resolved).
+          if (!unsubUsers) unsubUsers = subscribeUsers(setUsers)
           unsubProfile = subscribeProfile(u.uid, (p) => {
             if (!p) return
-            if (p.banned && !isAdmin(u)) { logout(); return }
+            if (p.banned && !useStore.getState().isAdmin) { logout(); return }
             setProfile(p)
           })
           if (!initial.onboardingDone) setShowTour(true)
-        } catch {
+        } catch (err) {
+          if (auth?.currentUser?.uid !== u.uid) return
+          setAdminResolved(true)
           setProfile({
             uid: u.uid,
-            username: (u.email || u.uid).split('@')[0],
+            username: ((u.email || u.uid).split('@')[0] || 'dev').slice(0, 24),
             displayName: u.displayName || 'Developer',
             avatar: u.photoURL || `https://api.dicebear.com/7.x/pixel-art/svg?seed=${u.uid}&backgroundColor=007991`,
-            devLevel: 'Builder', techStack: ['React'], credits: 100, links: {},
+            devLevel: 'Builder', techStack: ['React'], credits: 0, links: {}, projects: [],
+            onboardingDone: true, verified: false, founder: false, banned: false,
           })
+          reportError('app.profileInit', { message: err?.message || String(err) })
         }
       } else {
         // User signed out — unsubscribe user-scoped listeners
         unsubUsers?.(); unsubUsers = null
+        unsubPosts?.(); unsubPosts = null
         clearAuth()
         setShowTour(false)
       }
@@ -285,6 +320,8 @@ export default function App() {
           <Route path="/ideas" element={<Protected><Ideas /></Protected>} />
           <Route path="/profile/edit" element={<Protected wide><EditProfile /></Protected>} />
           <Route path="/profile/:username" element={<Protected><Profile /></Protected>} />
+          {/* Short public profile URL used by mobile share links (Env.profileUrl). */}
+          <Route path="/u/:username" element={<Protected><Profile /></Protected>} />
           <Route path="/messages" element={<Protected wide><Messages /></Protected>} />
           <Route path="/messages/:id" element={<Protected wide><Messages /></Protected>} />
           <Route path="/notifications" element={<Protected><Notifications /></Protected>} />

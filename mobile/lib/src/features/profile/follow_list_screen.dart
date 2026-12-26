@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../data/api_error.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
 import '../../models/app_user.dart';
 import '../../widgets/avatar.dart';
 import '../../widgets/badges.dart';
+import '../../widgets/ui.dart';
 
 /// Loads the followers or following users for a given uid.
 final _followListProvider =
@@ -72,16 +74,26 @@ class _Tile extends ConsumerWidget {
           ? null
           : OutlinedButton(
               onPressed: () async {
-                await ref
-                    .read(userRepositoryProvider)
-                    .setFollow(me.uid, user.uid, !isFollowing);
-                if (!isFollowing) {
-                  ref.read(socialRepositoryProvider).pushNotification(user.uid, {
-                    'type': 'follow',
-                    'actorUid': me.uid,
-                    'actor': me.asAuthor.toMap(),
-                    'text': 'started following you',
-                  }).catchError((_) {});
+                try {
+                  final res = await ref
+                      .read(userRepositoryProvider)
+                      .setFollow(user.uid, !isFollowing);
+                  if (res.following) {
+                    ref
+                        .read(socialRepositoryProvider)
+                        .pushNotification(user.uid, {
+                      'type': 'follow',
+                      'actorUid': me.uid,
+                      'actor': me.asAuthor.toMap(),
+                      'text': 'started following you',
+                    });
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    showToast(context,
+                        friendlyError(e, fallback: 'Could not update follow.'),
+                        error: true);
+                  }
                 }
               },
               child: Text(isFollowing ? 'Following' : 'Follow'),

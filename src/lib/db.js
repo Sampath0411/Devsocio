@@ -23,6 +23,13 @@ import {
   runTransaction,
 } from 'firebase/firestore'
 import { db, auth } from '../firebase'
+import { parseApiError } from './api'
+import { checkContent } from './filter'
+import {
+  investIdeaRemote,
+  acceptCollabRemote,
+  syncPostsCountRemote,
+} from './credits'
 
 // ----------------------------------------------------------------------------
 // Profiles & credits
@@ -139,6 +146,29 @@ export function subscribePosts(onData) {
   }
 }
 
+// Live posts by one author (Profile → Posts tab). Uses the composite index
+// posts(authorUid ASC, createdAt DESC) so older posts aren't hidden by the
+// global 50-post feed window.
+export function subscribeUserPosts(uid, onData, max = 50) {
+  if (!uid) return () => {}
+  try {
+    const q = query(
+      collection(db, 'posts'),
+      where('authorUid', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(max),
+    )
+    return onSnapshot(
+      q,
+      (snap) => onData(snap.docs.map((d) => ({ postId: d.id, ...d.data() }))),
+      () => onData([]),
+    )
+  } catch {
+    onData([])
+    return () => {}
+  }
+}
+
 // Build the searchTokens array (server- and client- side) so posts can be
 // found by /api/search. Lower-cased, deduped, alphanumeric, 2+ chars.
 export function buildSearchTokens(text = '') {
@@ -149,21 +179,27 @@ export function buildSearchTokens(text = '') {
 
 export async function createPost(post) {
   const searchTokens = buildSearchTokens(
-    [post.content, post.code, (post.tags || []).join(' '), post.type]
+    [post.content, post.code, (post.hashtags || []).join(' '), (post.tags || []).join(' '), post.type]
       .filter(Boolean)
       .join(' '),
   )
-  const ref = await addDoc(collection(db, 'posts'), {
+  // Counters must be 0 on create (enforced by rules); strip undefined values
+  // because Firestore rejects undefined field values.
+  const data = {
+    ...post,
+    imageUrl: post.imageUrl || null,
+    hashtags: Array.isArray(post.hashtags) ? post.hashtags : [],
     likes: 0,
     commentsCount: 0,
     searchTokens,
-    ...post,
     createdAt: serverTimestamp(),
-  })
-  // Denormalised post count on the author's profile (PRD §3.2.1 Stats).
-  if (post.authorUid) {
-    await updateDoc(doc(db, 'users', post.authorUid), { postsCount: increment(1) }).catch(() => {})
   }
+  if (!data.aiAnalysis) data.aiAnalysis = null
+  Object.keys(data).forEach((k) => { if (data[k] === undefined) delete data[k] })
+  const ref = await addDoc(collection(db, 'posts'), data)
+  // Denormalised post count on the author's profile is server-maintained
+  // (clients cannot write postsCount directly anymore).
+  if (post.authorUid) syncPostsCountRemote().catch(() => {})
   return ref.id
 }
 
@@ -206,13 +242,16 @@ export async function setPostLike(postId, uid, liked) {
   const likeRef = doc(db, 'posts', postId, 'likes', uid)
   await runTransaction(db, async (tx) => {
     const likeSnap = await tx.get(likeRef)
+    const postSnap = await tx.get(postRef)
     const alreadyLiked = likeSnap.exists()
     if (liked && !alreadyLiked) {
       tx.set(likeRef, { uid, createdAt: serverTimestamp() })
       tx.update(postRef, { likes: increment(1) })
     } else if (!liked && alreadyLiked) {
       tx.delete(likeRef)
-      tx.update(postRef, { likes: increment(-1) })
+      // Rules require the counter to change by exactly -1 and stay >= 0.
+      const current = Number(postSnap.data()?.likes) || 0
+      if (current > 0) tx.update(postRef, { likes: increment(-1) })
     }
     // Idempotent: if already liked and asked to like, do nothing.
   })
@@ -278,23 +317,17 @@ export function subscribeMySaves(uid, onData) {
 export async function setFollow(meUid, targetUid, following) {
   if (!meUid || !targetUid) throw new Error('Missing uid')
   if (meUid === targetUid) throw new Error('Cannot follow yourself')
-  const edge = doc(db, 'users', meUid, 'following', targetUid)
-  const meRef = doc(db, 'users', meUid)
-  const targetRef = doc(db, 'users', targetUid)
-  await runTransaction(db, async (tx) => {
-    const edgeSnap = await tx.get(edge)
-    const alreadyFollowing = edgeSnap.exists()
-    if (following && !alreadyFollowing) {
-      tx.set(edge, { uid: targetUid, createdAt: serverTimestamp() })
-      tx.update(meRef, { followingCount: increment(1) })
-      tx.update(targetRef, { followersCount: increment(1) })
-    } else if (!following && alreadyFollowing) {
-      tx.delete(edge)
-      tx.update(meRef, { followingCount: increment(-1) })
-      tx.update(targetRef, { followersCount: increment(-1) })
-    }
-    // Idempotent: no-op if the state already matches.
+  const user = auth?.currentUser
+  if (!user) throw new Error('Not signed in')
+  const token = await user.getIdToken()
+  const res = await fetch('/api/social', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ action: 'follow', targetUid, following: !!following }),
   })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw parseApiError(data, res.status, 'Could not update follow')
+  return data // { ok, following, followingCount, followersCount }
 }
 
 export function subscribeMyFollowing(uid, onData) {
@@ -348,28 +381,44 @@ export function parseMentions(text = '') {
 }
 
 export async function addComment(postId, comment) {
-  const ref = await addDoc(collection(db, 'posts', postId, 'comments'), {
+  const text = String(comment?.text ?? '').trim()
+  if (!text) throw new Error('Comment is empty')
+  if (text.length >= 2000) throw new Error('Comment is too long (max 2000 characters)')
+  if (!checkContent(text).clean) throw new Error('Comment blocked — contains inappropriate language')
+  const payload = {
+    authorUid: comment?.authorUid,
+    author: comment?.author,
+    text,
     likesCount: 0,
-    parentId: null,
-    ...comment,
+    parentId: comment?.parentId ? String(comment.parentId).slice(0, 64) : null,
     createdAt: serverTimestamp(),
-  })
+  }
+  Object.keys(payload).forEach((k) => { if (payload[k] === undefined) delete payload[k] })
+  const ref = await addDoc(collection(db, 'posts', postId, 'comments'), payload)
+  // Rules allow a +1 bump of commentsCount only; best-effort keeps counter in sync.
   await updateDoc(doc(db, 'posts', postId), { commentsCount: increment(1) }).catch(() => {})
   return ref.id
 }
 
 // Comment likes — per-user doc under the comment + an atomic counter (PRD §5.1
-// "Comment gets 5 likes +10"). Mirrors the post-like pattern.
+// "Comment gets 5 likes +10"). Transactional so the like doc and counter can't
+// drift; rules allow only a ±1 counter change.
 export async function setCommentLike(postId, commentId, uid, liked) {
   const likeRef = doc(db, 'posts', postId, 'comments', commentId, 'likes', uid)
   const cRef = doc(db, 'posts', postId, 'comments', commentId)
-  if (liked) {
-    await setDoc(likeRef, { uid, createdAt: serverTimestamp() })
-    await updateDoc(cRef, { likesCount: increment(1) }).catch(() => {})
-  } else {
-    await deleteDoc(likeRef)
-    await updateDoc(cRef, { likesCount: increment(-1) }).catch(() => {})
-  }
+  await runTransaction(db, async (tx) => {
+    const likeSnap = await tx.get(likeRef)
+    const commentSnap = await tx.get(cRef)
+    const alreadyLiked = likeSnap.exists()
+    if (liked && !alreadyLiked) {
+      tx.set(likeRef, { uid, createdAt: serverTimestamp() })
+      tx.update(cRef, { likesCount: increment(1) })
+    } else if (!liked && alreadyLiked) {
+      tx.delete(likeRef)
+      const current = Number(commentSnap.data()?.likesCount) || 0
+      if (current > 0) tx.update(cRef, { likesCount: increment(-1) })
+    }
+  })
 }
 
 // Which comments on a post the current user has liked (commentId -> true).
@@ -435,8 +484,11 @@ export async function deleteIdea(ideaId) {
   await deleteDoc(doc(db, 'ideas', ideaId))
 }
 
-export async function investInIdea(ideaId, amount) {
-  await updateDoc(doc(db, 'ideas', ideaId), { invested: increment(amount) })
+// Server-authoritative investment: /api/credits action 'invest_idea' debits
+// 50 credits and bumps the idea's invested total atomically.
+export async function investInIdea(ideaId) {
+  if (!ideaId) throw new Error('Missing idea id')
+  return investIdeaRemote(ideaId)
 }
 
 // ----------------------------------------------------------------------------
@@ -456,14 +508,36 @@ export function subscribeNotifications(uid, onData) {
 }
 
 // Fire-and-forget: notify a user of an action (like/follow/comment/collab).
+// Only whitelisted notification fields can be written (enforced by rules too);
+// actorUid must be the caller so notifications can't be spoofed.
+const NOTIF_TYPES = ['like', 'follow', 'comment', 'collab', 'mention']
 export async function pushNotification(targetUid, notif) {
-  if (!targetUid) return
+  if (!targetUid || !notif) return
+  const me = auth?.currentUser
+  if (!me) return
+  const actorUid = me.uid
+  if (notif.actorUid && notif.actorUid !== actorUid) return
+  if (!NOTIF_TYPES.includes(notif.type)) return
+  if (targetUid === actorUid) return
+  const payload = {
+    type: notif.type,
+    actorUid,
+    text: String(notif.text || '').slice(0, 280),
+    read: false,
+    createdAt: serverTimestamp(),
+  }
+  if (notif.actor && typeof notif.actor === 'object') {
+    payload.actor = {
+      uid: actorUid,
+      username: String(notif.actor.username || '').slice(0, 32),
+      displayName: String(notif.actor.displayName || '').slice(0, 80),
+      avatar: String(notif.actor.avatar || '').slice(0, 600),
+    }
+  }
+  if (typeof notif.postId === 'string' && notif.postId) payload.postId = notif.postId.slice(0, 128)
+  if (typeof notif.convoId === 'string' && notif.convoId) payload.convoId = notif.convoId.slice(0, 200)
   try {
-    await addDoc(collection(db, 'users', targetUid, 'notifications'), {
-      read: false,
-      ...notif,
-      createdAt: serverTimestamp(),
-    })
+    await addDoc(collection(db, 'users', targetUid, 'notifications'), payload)
   } catch {
     /* best-effort */
   }
@@ -494,12 +568,9 @@ export async function markAllNotificationsRead(uid, items) {
 
 // ----------------------------------------------------------------------------
 // Direct messages — conversations keyed by sorted member pair.
-// Uses a multi-char separator that cannot appear in Firebase UIDs
-// (UIDs are alphanumeric, ~28 chars). Two underscores are safe.
-// Existing conversations also use '__' so this stays backwards-compatible,
-// but future IDs use a longer separator that would never appear in a UID.
+// Canonical separator is '__' (shared with the Flutter app and legacy docs).
 // ----------------------------------------------------------------------------
-export const convoId = (a, b) => [a, b].sort().join('___DSL2___')
+export const convoId = (a, b) => [a, b].sort().join('__')
 
 export function subscribeConversations(uid, onData) {
   try {
@@ -527,6 +598,14 @@ export function subscribeThread(cid, onData) {
   }
 }
 
+// Mark a conversation as read for one member (own key only; rules enforce).
+export async function markConvoRead(cid, uid) {
+  if (!cid || !uid) return
+  await updateDoc(doc(db, 'conversations', cid), {
+    [`reads.${uid}`]: serverTimestamp(),
+  }).catch(() => {})
+}
+
 // Typing indicator: stamp typing.<uid> with a timestamp; the peer treats it
 // as "typing" if it's within the last few seconds.
 export async function setTyping(cid, uid, isTyping) {
@@ -537,16 +616,28 @@ export async function setTyping(cid, uid, isTyping) {
 }
 
 export async function sendMessage(meUid, otherUid, text, meta = {}) {
+  if (!meUid || !otherUid || meUid === otherUid) throw new Error('Invalid conversation')
+  const body = String(text ?? '').trim()
+  if (!body) throw new Error('Message is empty')
+  if (body.length > 4000) throw new Error('Message is too long (max 4000 characters)')
   const cid = convoId(meUid, otherUid)
   const ref = doc(db, 'conversations', cid)
-  await setDoc(
-    ref,
-    { members: [meUid, otherUid], last: text, lastFrom: meUid, updatedAt: serverTimestamp(), ...meta },
-    { merge: true },
-  )
+  // Members are always stored in sorted order so the preview update never
+  // tries to reorder the members array (rules require it unchanged).
+  const convo = {
+    members: [meUid, otherUid].sort(),
+    last: body,
+    lastFrom: meUid,
+    updatedAt: serverTimestamp(),
+  }
+  if (meta?.isCollab === true) {
+    convo.isCollab = true
+    convo.collabFrom = meUid
+  }
+  await setDoc(ref, convo, { merge: true })
   await addDoc(collection(db, 'conversations', cid, 'messages'), {
     from: meUid,
-    text,
+    text: body,
     createdAt: serverTimestamp(),
   })
   return cid
@@ -570,29 +661,37 @@ export async function requestCollab(me, target, context = '') {
   return cid
 }
 
-// Mark a conversation's collab request accepted (the +40 payout is server-side).
-// SECURITY: Verifies the caller is a member of the conversation before allowing.
+// Accept a collab request: the server verifies membership + requester and
+// credits the acceptor +40 once, atomically (collabAccepted/collabRewardPaid
+// are server-only fields). Returns the server result.
 export async function acceptCollab(cid) {
-  if (!cid) return
-  const caller = auth.currentUser
-  if (!caller) return
-  const convoRef = doc(db, 'conversations', cid)
-  const snap = await getDoc(convoRef).catch(() => null)
-  if (!snap || !snap.exists()) return
-  const members = snap.data()?.members || []
-  if (!members.includes(caller.uid)) return // not a member — reject
-  await updateDoc(convoRef, { collabAccepted: true }).catch(() => {})
+  if (!cid) throw new Error('Missing conversation id')
+  return acceptCollabRemote(cid)
 }
 
 // ----------------------------------------------------------------------------
 // Reports & moderation (PRD §7.4)
 // ----------------------------------------------------------------------------
 export async function reportContent(report) {
-  await addDoc(collection(db, 'reports'), {
+  const me = auth?.currentUser
+  if (!me) throw new Error('Not signed in')
+  const targetType = ['post', 'comment', 'user', 'idea', 'story', 'message'].includes(report?.targetType)
+    ? report.targetType
+    : 'post'
+  const targetId = String(report?.targetId || '').slice(0, 200)
+  const reason = String(report?.reason || '').trim().slice(0, 400)
+  if (!targetId) throw new Error('Missing report target')
+  if (!reason) throw new Error('Please choose a reason')
+  const payload = {
+    reporterUid: me.uid,
+    targetType,
+    targetId,
+    reason,
     status: 'pending',
-    ...report,
     createdAt: serverTimestamp(),
-  })
+  }
+  if (report?.details) payload.details = String(report.details).slice(0, 1000)
+  await addDoc(collection(db, 'reports'), payload)
 }
 
 export function subscribeReports(onData) {
@@ -620,11 +719,20 @@ export async function resolveReport(reportId, status) {
 // but only the admin can read/resolve. Never throws.
 export async function logError(entry) {
   try {
-    await addDoc(collection(db, 'errors'), {
+    const me = auth?.currentUser
+    if (!me) return
+    const payload = {
+      source: (String(entry?.source || 'client').trim() || 'client').slice(0, 60),
+      message: (String(entry?.message || 'Unknown error').trim() || 'Unknown error').slice(0, 3900),
+      stack: String(entry?.stack || '').slice(0, 7000),
+      url: String(entry?.url || '').slice(0, 500),
+      userUid: me.uid.slice(0, 128),
+      userEmail: String(me.email || entry?.userEmail || '').slice(0, 320),
+      userAgent: String(entry?.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : '')).slice(0, 300),
       status: 'open',
-      ...entry,
       createdAt: serverTimestamp(),
-    })
+    }
+    await addDoc(collection(db, 'errors'), payload)
   } catch { /* non-fatal — logging must never break the app */ }
 }
 
@@ -661,18 +769,13 @@ export function subscribeAdminDigest(onData) {
   }
 }
 
-// Admin moderation: delete a post (allowed for the author or admin by rules).
+// Moderation: delete a post (author or admin/owner via rules). The author's
+// postsCount is server-maintained; we ask the API to recount (best-effort).
 export async function deletePost(postId) {
   const snap = await getDoc(doc(db, 'posts', postId)).catch(() => null)
   const authorUid = snap?.exists() ? snap.data().authorUid : null
   await deleteDoc(doc(db, 'posts', postId))
-  if (authorUid) {
-    // Atomic decrement avoids races between concurrent deletes; we can't
-    // clamp on the server, so we accept a transient -1 if multiple deletes
-    // run interleaved with a counter recount. createPost increments(+1) so
-    // both sides stay symmetric.
-    await updateDoc(doc(db, 'users', authorUid), { postsCount: increment(-1) }).catch(() => {})
-  }
+  if (authorUid) syncPostsCountRemote(authorUid).catch(() => {})
 }
 
 // ----------------------------------------------------------------------------
@@ -681,11 +784,20 @@ export async function deletePost(postId) {
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export async function createStory(story) {
-  const ref = await addDoc(collection(db, 'stories'), {
-    ...story,
+  const text = String(story?.text ?? '').trim()
+  if (!text) throw new Error('Story is empty')
+  if (text.length > 500) throw new Error('Story is too long (max 500 characters)')
+  const payload = {
+    authorUid: story.authorUid,
+    author: story.author,
+    text,
     reactions: {},
+    viewers: [],
     createdAt: serverTimestamp(),
-  })
+  }
+  if (typeof story.imageUrl === 'string' && story.imageUrl) payload.imageUrl = story.imageUrl.slice(0, 600)
+  if (typeof story.background === 'string' && story.background) payload.background = story.background.slice(0, 600)
+  const ref = await addDoc(collection(db, 'stories'), payload)
   return ref.id
 }
 
@@ -713,7 +825,10 @@ export function subscribeStories(onData) {
 }
 
 export async function reactToStory(storyId, emoji, uid) {
-  await updateDoc(doc(db, 'stories', storyId), { [`reactions.${uid}`]: emoji })
+  if (!storyId || !uid) return
+  const e = String(emoji || '').slice(0, 16)
+  if (!e) return
+  await updateDoc(doc(db, 'stories', storyId), { [`reactions.${uid}`]: e })
 }
 
 // Story viewer list (PRD §3.4 "Story viewer list visible to poster").
@@ -726,16 +841,11 @@ export async function markStoryViewed(storyId, uid) {
 // Credit transaction log — subcollection on each user doc.
 // ----------------------------------------------------------------------------
 
-// Write a credit transaction log entry (best-effort — never throw).
-export async function logCreditTx(uid, { amount, type, description }) {
-  try {
-    await addDoc(collection(db, 'users', uid, 'credits_log'), {
-      amount,        // positive = earned, negative = spent
-      type,          // 'earn' | 'spend'
-      description,   // human-readable e.g. "Post published +30"
-      createdAt: serverTimestamp(),
-    })
-  } catch { /* non-fatal */ }
+// Credit transaction log entries are written server-side (/api/credits) in
+// the same transaction as the balance change; Firestore rules reject client
+// writes to credits_log. Keep this as a documented no-op for compatibility.
+export async function logCreditTx(_uid, _entry) {
+  /* server-authoritative — no client write */
 }
 
 // Fetch credit log for the current user (last 50 entries).

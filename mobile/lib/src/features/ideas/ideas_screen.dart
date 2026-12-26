@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../data/ai_client.dart';
+import '../../data/api_error.dart';
+import '../../data/credits_api.dart';
 import '../../data/message_repository.dart';
 import '../../data/social_repository.dart';
 import '../../data/user_repository.dart';
@@ -202,16 +204,24 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
                     onPressed: () async {
                       final text = controller.text.trim();
                       if (text.isEmpty) return;
-                      await ref.read(socialRepositoryProvider).createIdea({
-                        'description': text,
-                        'authorUid': me.uid,
-                        'author': me.asAuthor.toMap(),
-                        if (score != null) 'aiScore': score!.score,
-                        if (score != null) 'strengths': score!.strengths,
-                        if (score != null) 'weaknesses': score!.weaknesses,
-                        if (score != null) 'competitors': score!.competitors,
-                      });
-                      if (ctx.mounted) Navigator.pop(ctx);
+                      try {
+                        await ref.read(socialRepositoryProvider).createIdea({
+                          'body': text,
+                          'authorUid': me.uid,
+                          'author': me.asAuthor.toMap(),
+                          if (score != null) 'aiScore': score!.score,
+                          if (score != null) 'strengths': score!.strengths,
+                          if (score != null) 'weaknesses': score!.weaknesses,
+                          if (score != null) 'competitors': score!.competitors,
+                        });
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          showToast(ctx,
+                              friendlyError(e, fallback: 'Could not post idea.'),
+                              error: true);
+                        }
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.ideasPrimary,
@@ -241,9 +251,17 @@ class _IdeaCard extends ConsumerWidget {
       showToast(context, 'Need 50 credits to invest.', error: true);
       return;
     }
-    await ref.read(socialRepositoryProvider).investInIdea(idea.ideaId, 50);
-    await ref.read(userRepositoryProvider).changeCredits(me.uid, -50);
-    if (context.mounted) showToast(context, 'Invested 50 credits 🚀');
+    try {
+      // Server debits credits and increments `invested` atomically.
+      await ref.read(creditsApiProvider).investIdea(idea.ideaId);
+      if (context.mounted) showToast(context, 'Invested 50 credits 🚀');
+    } catch (e) {
+      if (context.mounted) {
+        showToast(context,
+            friendlyError(e, fallback: 'Could not invest right now.'),
+            error: true);
+      }
+    }
   }
 
   Future<void> _collab(WidgetRef ref, BuildContext context) async {

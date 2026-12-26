@@ -11,20 +11,15 @@ import { sortFeed } from '../lib/feed'
 
 export default function Feed() {
   const rawPosts = useStore((s) => s.posts)
+  const postsLoaded = useStore((s) => s.postsLoaded)
   const firebaseUser = useStore((s) => s.firebaseUser)
   const following = useStore((s) => s.following)
   const me = useStore((s) => s.user)
-  const [loading, setLoading] = useState(true)
   const [params, setParams] = useSearchParams()
   const [createOpen, setCreateOpen] = useState(false)
 
   // Client-side scoring: follows-first, stack match, recency, trending.
   const posts = sortFeed(rawPosts, firebaseUser?.uid, following, me?.techStack || [])
-
-  useEffect(() => {
-    const id = setTimeout(() => setLoading(false), 800)
-    return () => clearTimeout(id)
-  }, [])
 
   useEffect(() => {
     if (params.get('create')) {
@@ -56,7 +51,7 @@ export default function Feed() {
         <Stories />
       </div>
 
-      {loading ? (
+      {!postsLoaded ? (
         <div className="space-y-4">
           <PostSkeleton /><PostSkeleton /><PostSkeleton />
         </div>

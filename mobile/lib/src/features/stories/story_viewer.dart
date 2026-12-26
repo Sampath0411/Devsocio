@@ -88,9 +88,17 @@ class _StoryViewerState extends ConsumerState<StoryViewer>
   Future<void> _react(String emoji) async {
     final me = ref.read(currentUserProvider).value;
     if (me == null) return;
-    await ref
-        .read(socialRepositoryProvider)
-        .reactToStory(widget.stories[_index].storyId, emoji, me.uid);
+    try {
+      await ref
+          .read(socialRepositoryProvider)
+          .reactToStory(widget.stories[_index].storyId, emoji, me.uid);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not send reaction.')),
+        );
+      }
+    }
   }
 
   @override

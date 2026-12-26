@@ -5,7 +5,7 @@ import { useStore } from '../store/useStore'
 import { useToast } from './Toast'
 import { Avatar, StackPill, AIBadge, LikeButton, GradientBlock, VerifiedTick, FounderBadge, FounderName } from './ui'
 import { reportContent, repost, deletePost } from '../lib/db'
-import { isFounder, isAdmin } from '../lib/auth'
+import { isFounder } from '../lib/auth'
 import { clean, cleanCode } from '../lib/sanitize'
 import { timeAgo } from '../lib/time'
 import { TYPE_META } from './postTypes'
@@ -14,7 +14,6 @@ import { MessageCircle, Repeat2, Share2, Bookmark, MoreHorizontal, Flag, X, Tras
 const REPORT_REASONS = ['Spam', 'Abuse', 'Misinformation', 'NSFW']
 
 export default function PostCard({ post }) {
-  if (!post) return null
   const toggleLike = useStore((s) => s.toggleLike)
   const likes = useStore((s) => s.likes)
   const saved = useStore((s) => s.saved)
@@ -24,10 +23,12 @@ export default function PostCard({ post }) {
   const users = useStore((s) => s.users)
   const following = useStore((s) => s.following)
   const toggleFollow = useStore((s) => s.toggleFollow)
+  const isAdmin = useStore((s) => s.isAdmin)
   const toast = useToast()
   const [menuOpen, setMenuOpen] = useState(false)
   const [repostOpen, setRepostOpen] = useState(false)
   const [quote, setQuote] = useState('')
+  if (!post) return null
 
   const doRepost = async () => {
     setRepostOpen(false)
@@ -56,12 +57,15 @@ export default function PostCard({ post }) {
   // post.likes is the server counter (already includes my like); `liked` only
   // drives the heart animation — adding it would double-count.
   const likeCount = post.likes || 0
-  // Live verified status of the author (post stores only an author snapshot).
-  const authorUser = users.find((u) => u.uid === (post.authorUid || post.author?.uid) || u.username === post.author?.username)
-  const authorFounder = isFounder(authorUser)
   const authorUid = post.authorUid || post.author?.uid
+  // Live verified status of the author (post stores only an author snapshot).
+  // Match by UID when present; username is only a fallback for legacy posts.
+  const authorUser = authorUid
+    ? users.find((u) => u.uid === authorUid)
+    : (post.author?.username ? users.find((u) => u.username === post.author.username) : null)
+  const authorFounder = isFounder(authorUser) || post.author?.founder === true
   // The post owner — or the admin — can delete it.
-  const canDelete = !!firebaseUser && (firebaseUser.uid === authorUid || isAdmin(firebaseUser))
+  const canDelete = !!firebaseUser && (firebaseUser.uid === authorUid || isAdmin)
   // Follow button beside the name (not on my own posts).
   const isMyPost = !!firebaseUser && firebaseUser.uid === authorUid
   const isFollowing = !!authorUid && !!following[authorUid]
@@ -93,9 +97,7 @@ export default function PostCard({ post }) {
         targetType: 'post',
         targetId: post.postId,
         reason,
-        reporterUid: firebaseUser?.uid,
-        postAuthorUid: post.authorUid || post.author?.uid || null,
-        excerpt: (post.content || '').slice(0, 120),
+        details: (post.content || '').slice(0, 200),
       })
       toast('Reported — thanks, our team will review it', { tone: 'success' })
     } catch {
@@ -322,6 +324,7 @@ export default function PostCard({ post }) {
             <textarea
               className="input min-h-[80px] resize-none"
               placeholder="Add a comment (optional)…"
+              maxLength={500}
               value={quote}
               onChange={(e) => setQuote(e.target.value)}
             />

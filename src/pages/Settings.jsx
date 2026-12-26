@@ -30,20 +30,22 @@ export default function Settings() {
   const toast = useToast()
   const navigate = useNavigate()
 
-  // Defaults applied when the field isn't on the profile yet. Reading
-  // directly from `user` (kept fresh by the live profile subscription) avoids
-  // the stale-init bug where toggles would render their defaults on a cold
-  // open and then write the wrong value back to Firestore.
+  // Defaults applied when the field isn't in the profile's `preferences` map
+  // yet. Reading directly from `user` (kept fresh by the live profile
+  // subscription) avoids stale-init toggles writing the wrong value back.
+  const stored = (user?.preferences && typeof user.preferences === 'object') ? user.preferences : {}
   const prefs = {
-    showOnline: user?.showOnline ?? true,
-    allowDMs: user?.allowDMs ?? true,
-    publicProfile: user?.publicProfile ?? true,
-    emailNotifs: user?.emailNotifs ?? false,
+    showOnline: stored.showOnline ?? true,
+    allowDMs: stored.allowDMs ?? true,
+    publicProfile: stored.publicProfile ?? true,
+    emailNotifs: stored.emailNotifs ?? false,
   }
 
-  const toggle = (key) => {
+  const toggle = async (key) => {
     if (!user) return
-    saveProfileFields({ [key]: !prefs[key] })
+    const nextPrefs = { ...stored, [key]: !prefs[key] }
+    const ok = await saveProfileFields({ preferences: nextPrefs })
+    if (!ok) toast('Could not save preference — try again', { tone: 'warning' })
   }
 
   const doLogout = async () => {
@@ -80,7 +82,7 @@ export default function Settings() {
       {/* Notifications */}
       <div className="card mb-4 space-y-2">
         <h2 className="mb-1 flex items-center gap-1.5 font-display text-sm font-bold"><Bell size={15} /> Notifications</h2>
-        <Toggle Icon={Bell} label="Email notifications" desc="Weekly digest & important alerts" on={prefs.emailNotifs} onChange={() => toggle('emailNotifs')} />
+        <Toggle Icon={Bell} label="Email notifications" desc="Preference is saved; weekly email digest is coming soon" on={prefs.emailNotifs} onChange={() => toggle('emailNotifs')} />
       </div>
 
       {/* Danger zone */}
@@ -88,7 +90,7 @@ export default function Settings() {
         <h2 className="mb-1 font-display text-sm font-bold text-danger">Account actions</h2>
         <button onClick={doLogout} className="btn-ghost w-full justify-center"><LogOut size={15} /> Log out</button>
         <button
-          onClick={() => toast('Account deletion: email sampathlox@gmail.com to request. Full self-serve delete coming soon.', { tone: 'warning' })}
+          onClick={() => toast('Account deletion: email support@devsocio.app to request. Full self-serve delete coming soon.', { tone: 'warning' })}
           className="btn-ghost w-full justify-center text-danger"><Trash2 size={15} /> Delete account</button>
       </div>
     </div>

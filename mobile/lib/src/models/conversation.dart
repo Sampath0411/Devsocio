@@ -7,9 +7,10 @@ class Conversation {
   final String last;
   final String lastFrom;
   final bool isCollab;
+  final String? collabFrom;
   final bool collabAccepted;
   final Map<String, dynamic> typing;
-  final Map<String, dynamic> read; // uid -> last-read Timestamp
+  final Map<String, dynamic> reads; // uid -> last-read Timestamp
   final dynamic updatedAt;
 
   const Conversation({
@@ -18,9 +19,10 @@ class Conversation {
     required this.last,
     required this.lastFrom,
     required this.isCollab,
+    this.collabFrom,
     required this.collabAccepted,
     required this.typing,
-    required this.read,
+    required this.reads,
     required this.updatedAt,
   });
 
@@ -29,15 +31,28 @@ class Conversation {
   String otherUid(String me) =>
       members.firstWhere((m) => m != me, orElse: () => me);
 
+  /// True when [me] is the recipient (not the requester) of a pending collab
+  /// request and should see the Accept action.
+  bool canAcceptCollab(String me) =>
+      isCollab && collabFrom != null && collabFrom != me && !collabAccepted;
+
   /// True if [uid] has typed within the last 4 seconds.
   bool isTyping(String uid) {
     final v = typing[uid];
-    if (v is! num) return false;
-    return DateTime.now().millisecondsSinceEpoch - v.toInt() < 4000;
+    if (v is num) {
+      return DateTime.now().millisecondsSinceEpoch - v.toInt() < 4000;
+    }
+    if (v is Map) {
+      final ts = v['at'];
+      if (ts is num) {
+        return DateTime.now().millisecondsSinceEpoch - ts.toInt() < 4000;
+      }
+    }
+    return false;
   }
 
   /// When [uid] last read this conversation (null if never).
-  DateTime? readAt(String uid) => tsToDate(read[uid]);
+  DateTime? readAt(String uid) => tsToDate(reads[uid]);
 
   factory Conversation.fromMap(String id, Map<String, dynamic> m) => Conversation(
         id: id,
@@ -45,9 +60,11 @@ class Conversation {
         last: (m['last'] ?? '') as String,
         lastFrom: (m['lastFrom'] ?? '') as String,
         isCollab: (m['isCollab'] ?? false) as bool,
+        collabFrom: m['collabFrom'] as String?,
         collabAccepted: (m['collabAccepted'] ?? false) as bool,
         typing: Map<String, dynamic>.from((m['typing'] ?? const {}) as Map),
-        read: Map<String, dynamic>.from((m['read'] ?? const {}) as Map),
+        reads: Map<String, dynamic>.from(
+            (m['reads'] ?? m['read'] ?? const {}) as Map),
         updatedAt: m['updatedAt'],
       );
 }
@@ -81,7 +98,7 @@ class Message {
 
     // Parse replyTo
     ReplySnapshot? replyTo;
-    if (m['replyTo'] is Map<String, dynamic>) {
+    if (m['replyTo'] is Map) {
       replyTo = ReplySnapshot.fromMap(
           Map<String, dynamic>.from(m['replyTo'] as Map));
     }

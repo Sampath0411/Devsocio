@@ -12,12 +12,14 @@ import {
   acceptCollab,
   setTyping,
   isOnline,
+  markConvoRead,
 } from '../lib/db'
 import { clean } from '../lib/sanitize'
+import { errMessage } from '../lib/api'
 import { timeAgo } from '../lib/time'
 import {
-  Handshake, Send, Code2, Circle, Mail, ChevronLeft,
-  Search, RefreshCw, Loader2,
+  Handshake, Send, Circle, Mail, ChevronLeft,
+  Search,
 } from '../components/icons'
 
 // Typing indicator (three animated dots)
@@ -78,10 +80,21 @@ function MessageBubble({ msg, mine }) {
   )
 }
 
+// A conversation is unread when the latest preview came from the other person
+// and I haven't read it since (reads.<uid> is older than updatedAt).
+function isConvoUnread(convo, meUid) {
+  if (!convo || !meUid) return false
+  if (!convo.lastFrom || convo.lastFrom === meUid) return false
+  const readAt = convo.reads?.[meUid]
+  const readMs = readAt?.toMillis ? readAt.toMillis() : Number(readAt || 0)
+  const updatedMs = convo.updatedAt?.toMillis ? convo.updatedAt.toMillis() : Number(convo.updatedAt || 0)
+  return !readMs || (updatedMs && readMs < updatedMs)
+}
+
 // Conversation list item
-function ConvoItem({ convo, active, party, onClick }) {
+function ConvoItem({ convo, active, party, unread, onClick }) {
   const p = party(convo)
-  const hasUnread = convo.unread > 0
+  const hasUnread = unread
 
   return (
     <button
@@ -116,7 +129,7 @@ function ConvoItem({ convo, active, party, onClick }) {
           </p>
           {hasUnread && (
             <span className="ml-2 shrink-0 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-black">
-              {convo.unread > 9 ? '9+' : convo.unread}
+              {unread > 9 ? '9+' : '•'}
             </span>
           )}
         </div>
@@ -155,8 +168,8 @@ export default function Messages() {
       if (!otherUid) return null
       const found = byUid[otherUid]
       if (found) return found
-      // Fallback: use a placeholder that won't crash the profile link.
-      return { uid: otherUid, displayName: 'Developer', username: null, avatar: undefined }
+      // Fallback placeholder if the profile isn't in the local directory yet.
+      return { uid: otherUid, displayName: 'Unknown developer', username: null, avatar: undefined }
     }
   }, [users, firebaseUser])
 
@@ -167,12 +180,12 @@ export default function Messages() {
   }, [firebaseUser])
 
   // Deep link: /messages/<uid> or /messages/<conversationId>
-  // convoId uses '___DSL2___' as the separator (see lib/db.js convoId).
+  // convoId uses '__' as the separator (see lib/db.js convoId).
   useEffect(() => {
     if (!firebaseUser || !routeParam) return
-    const SEP = '___DSL2___'
+    const SEP = '__'
     const otherUid = routeParam.includes(SEP)
-      ? routeParam.split(SEP).find((x) => x !== firebaseUser.uid)
+      ? routeParam.split(SEP).find((x) => x && x !== firebaseUser.uid)
       : routeParam
     if (otherUid && otherUid !== firebaseUser.uid) {
       setActiveId(convoId(firebaseUser.uid, otherUid))
@@ -202,6 +215,12 @@ export default function Messages() {
     })
     return unsub
   }, [activeId])
+
+  // Mark the open conversation as read for me (own key only).
+  useEffect(() => {
+    if (!activeId || !firebaseUser?.uid) return
+    markConvoRead(activeId, firebaseUser.uid)
+  }, [activeId, firebaseUser?.uid, active?.lastFrom, active?.updatedAt])
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -240,16 +259,21 @@ export default function Messages() {
 
   const accept = async (cid) => {
     try {
-      await acceptCollab(cid)
-      toast('Collab accepted 🎉', { tone: 'success' })
-    } catch {
-      toast('Could not accept', { tone: 'warning' })
+      const res = await acceptCollab(cid)
+      const awarded = res?.awarded || 0
+      toast(awarded ? `Collab accepted 🎉 +${awarded} credits` : 'Collab accepted 🎉', { tone: 'success' })
+    } catch (err) {
+      toast(errMessage(err, 'Could not accept collab — try again'), { tone: 'warning' })
     }
   }
 
   const send = async () => {
     const text = draft.trim()
-    if (!text || !active) return
+    if (!text || !active || !firebaseUser) return
+    if (text.length > 4000) {
+      toast('Message is too long (max 4000 characters)', { tone: 'warning' })
+      return
+    }
     const other = party(active)
     if (!other?.uid) return
     setDraft('')
@@ -260,14 +284,10 @@ export default function Messages() {
     if (activeId && firebaseUser) setTyping(activeId, firebaseUser.uid, false)
     try {
       await sendMessage(firebaseUser.uid, other.uid, text)
-    } catch {
-      // Optimistic fallback
-      setThread((t) => [...t, {
-        id: 'local_' + t.length,
-        from: firebaseUser.uid,
-        text,
-        createdAt: { toMillis: () => Date.now() },
-      }])
+    } catch (err) {
+      // Restore the draft so the message isn't lost; never fake a local send.
+      setDraft(text)
+      toast(errMessage(err, 'Message not sent — try again'), { tone: 'warning' })
     }
   }
 
@@ -338,6 +358,7 @@ export default function Messages() {
               convo={c}
               active={activeId === c.id}
               party={party}
+              unread={isConvoUnread(c, firebaseUser?.uid)}
               onClick={() => openConvo(c)}
             />
           ))}
@@ -395,7 +416,7 @@ export default function Messages() {
                       <Circle size={6} fill="currentColor" strokeWidth={0} /> online
                     </p>
                   ) : (
-                    <p className="text-xs text-text-muted">@{p?.username}</p>
+                    <p className="text-xs text-text-muted">{p?.username ? `@${p.username}` : 'Start a conversation'}</p>
                   )}
                 </div>
               </div>
@@ -416,20 +437,26 @@ export default function Messages() {
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                       <Handshake size={12} /> Collab Request
                     </span>
-                    <p className="mt-2 text-sm text-text-secondary">{p?.displayName} wants to collab</p>
                     {active.collabAccepted ? (
                       <p className="mt-2 flex items-center justify-center gap-1.5 text-sm font-bold text-success">
                         <Circle size={7} fill="currentColor" strokeWidth={0} /> Collab accepted!
                       </p>
+                    ) : active.collabFrom && active.collabFrom !== firebaseUser?.uid ? (
+                      <>
+                        <p className="mt-2 text-sm text-text-secondary">{p?.displayName} wants to collab</p>
+                        <motion.button
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => accept(active.id)}
+                          className="btn-primary mt-3 !py-2 text-xs"
+                        >
+                          Accept collab (+40)
+                        </motion.button>
+                      </>
                     ) : (
-                      <motion.button
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => accept(active.id)}
-                        className="btn-primary mt-3 !py-2 text-xs"
-                      >
-                        Accept collab
-                      </motion.button>
+                      <p className="mt-2 text-sm text-text-secondary">
+                        Waiting for {p?.displayName || 'them'} to accept your collab request…
+                      </p>
                     )}
                   </motion.div>
                 )}
@@ -480,21 +507,16 @@ export default function Messages() {
                 className="flex items-end gap-2 border-t border-border p-3 shrink-0"
                 style={{ background: 'rgba(13,22,40,0.95)' }}
               >
-                <button
-                  className="hidden shrink-0 h-9 w-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-white transition-all sm:flex"
-                  title="Send code block"
-                >
-                  <Code2 size={18} />
-                </button>
                 <textarea
                   ref={textareaRef}
                   className="input flex-1 min-h-[40px] max-h-[120px] resize-none py-2 leading-relaxed"
                   placeholder="Message…"
                   value={draft}
                   rows={1}
+                  maxLength={4000}
                   onChange={handleTextareaChange}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                       e.preventDefault()
                       send()
                     }

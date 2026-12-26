@@ -90,9 +90,9 @@ class AboutSheet extends ConsumerWidget {
               _InfoTile(
                 icon: Icons.mail_outline,
                 title: 'Contact',
-                subtitle: kAdminEmail,
+                subtitle: kSupportEmail,
                 onTap: () async {
-                  final uri = Uri.parse('mailto:$kAdminEmail');
+                  final uri = Uri.parse('mailto:$kSupportEmail');
                   if (await canLaunchUrl(uri)) await launchUrl(uri);
                 },
               ),
@@ -111,7 +111,7 @@ class AboutSheet extends ConsumerWidget {
                       'Expected behavior:\n'
                       'Actual behavior:\n'
                       'Device/OS:');
-                  final uri = Uri.parse('mailto:$kAdminEmail?subject=$subject&body=$body');
+                  final uri = Uri.parse('mailto:$kSupportEmail?subject=$subject&body=$body');
                   if (await canLaunchUrl(uri)) await launchUrl(uri);
                 },
               ),

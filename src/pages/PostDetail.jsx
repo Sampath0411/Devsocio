@@ -4,8 +4,10 @@ import { useStore } from '../store/useStore'
 import PostCard from '../components/PostCard'
 import { Avatar } from '../components/ui'
 import { useToast } from '../components/Toast'
-import { subscribeComments, addComment, setCommentLike, subscribeMyCommentLikes, pushNotification, parseMentions } from '../lib/db'
+import { subscribeComments, addComment, setCommentLike, subscribeMyCommentLikes, pushNotification, parseMentions, getDoc, doc } from '../lib/db'
+import { db } from '../firebase'
 import { clean } from '../lib/sanitize'
+import { errMessage } from '../lib/api'
 import { ChevronLeft, Heart, Send } from '../components/icons'
 
 // Renders comment text with @mention highlighting.
@@ -34,12 +36,31 @@ export default function PostDetail() {
   const navigate = useNavigate()
   const { posts, user, firebaseUser, users } = useStore()
   const toast = useToast()
-  const post = posts.find((p) => p.postId === id)
+  const storePost = posts.find((p) => p.postId === id)
+  const [fetchedPost, setFetchedPost] = useState(null)
+  const [postLoading, setPostLoading] = useState(false)
+  const post = storePost || fetchedPost
 
   const [comments, setComments] = useState([])
   const [draft, setDraft] = useState('')
   const [replyTo, setReplyTo] = useState(null) // parent comment id
   const [likedC, setLikedC] = useState({})     // commentId -> bool (optimistic)
+  const [posting, setPosting] = useState(false)
+
+  // Deep link / refresh: the post may not be in the 100-item live feed window.
+  useEffect(() => {
+    if (!id || storePost) { setPostLoading(false); return undefined }
+    let alive = true
+    setPostLoading(true)
+    getDoc(doc(db, 'posts', id))
+      .then((snap) => {
+        if (!alive) return
+        if (snap.exists()) setFetchedPost({ postId: snap.id, ...snap.data() })
+      })
+      .catch(() => {})
+      .finally(() => { if (alive) setPostLoading(false) })
+    return () => { alive = false }
+  }, [id, storePost])
 
   // Live comments for this post (PRD §3.8).
   useEffect(() => {
@@ -60,15 +81,20 @@ export default function PostDetail() {
 
   const add = async (parentId = null) => {
     const text = draft.trim()
-    if (!text) return
-    setDraft('')
-    setReplyTo(null)
+    if (!text || posting || !user?.uid) return
+    if (text.length >= 2000) {
+      toast('Comment is too long (max 2000 characters)', { tone: 'warning' })
+      return
+    }
+    setPosting(true)
     try {
-      await addComment(id, { text, author: authorObj, authorUid: user?.uid, parentId })
+      await addComment(id, { text, author: authorObj, authorUid: user.uid, parentId })
+      setDraft('')
+      setReplyTo(null)
       const targetUid = post?.authorUid || post?.author?.uid
-      if (targetUid && targetUid !== user?.uid) {
+      if (targetUid && targetUid !== user.uid) {
         pushNotification(targetUid, {
-          type: 'comment', actorUid: user?.uid, actor: authorObj,
+          type: 'comment', actorUid: user.uid, actor: authorObj,
           text: `commented: "${text.slice(0, 40)}"`, postId: id,
         })
       }
@@ -77,10 +103,10 @@ export default function PostDetail() {
       const byUsername = Object.fromEntries((users || []).map((u) => [u.username?.toLowerCase(), u]))
       for (const handle of mentions) {
         const mentioned = byUsername[handle]
-        if (mentioned && mentioned.uid !== user?.uid) {
+        if (mentioned && mentioned.uid !== user.uid) {
           pushNotification(mentioned.uid, {
             type: 'mention',
-            actorUid: user?.uid,
+            actorUid: user.uid,
             actor: authorObj,
             text: `mentioned you in a comment: "${text.slice(0, 40)}"`,
             postId: id,
@@ -88,11 +114,10 @@ export default function PostDetail() {
         }
       }
     } catch (err) {
-      // Surface the error to the user instead of showing a fake local comment
-      // that disappears on reload and gives no feedback.
-      toast('Could not post comment — still offline? Try again.', { tone: 'warning' })
-      // eslint-disable-next-line no-console
-      console.warn('[PostDetail] addComment failed:', err?.message)
+      // Keep the draft so the comment isn't lost; never fake a local comment.
+      toast(errMessage(err, 'Could not post comment — try again'), { tone: 'warning' })
+    } finally {
+      setPosting(false)
     }
   }
 
@@ -100,7 +125,10 @@ export default function PostDetail() {
     if (!firebaseUser) return
     const next = !likedC[c.id]
     setLikedC((s) => ({ ...s, [c.id]: next }))
-    setCommentLike(id, c.id, firebaseUser.uid, next).catch(() => {})
+    setCommentLike(id, c.id, firebaseUser.uid, next).catch((err) => {
+      setLikedC((s) => ({ ...s, [c.id]: !next }))
+      toast(errMessage(err, 'Could not update like'), { tone: 'warning' })
+    })
   }
 
   const topLevel = comments.filter((c) => !c.parentId)
@@ -109,7 +137,9 @@ export default function PostDetail() {
   if (!post) {
     return (
       <div className="mx-auto max-w-feed py-10 text-center text-text-muted">
-        Post not found. <Link to="/feed" className="text-primary">Back to feed</Link>
+        {postLoading ? 'Loading post…' : (
+          <>Post not found. <Link to="/feed" className="text-primary">Back to feed</Link></>
+        )}
       </div>
     )
   }
@@ -128,8 +158,15 @@ export default function PostDetail() {
         <div className="mb-4 flex gap-2">
           <Avatar src={user?.avatar} alt="you" size={36} />
           <input className="input" placeholder={replyTo ? 'Write a reply…' : 'Add a comment… @mention supported'}
-            value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add(replyTo)} />
-          <button onClick={() => add(replyTo)} className="btn-primary shrink-0"><Send size={15} /> {replyTo ? 'Reply' : 'Post'}</button>
+            maxLength={1999}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent?.isComposing) { e.preventDefault(); add(replyTo) }
+            }} />
+          <button onClick={() => add(replyTo)} disabled={posting || !draft.trim()} className="btn-primary shrink-0 disabled:opacity-50">
+            <Send size={15} /> {posting ? 'Posting…' : (replyTo ? 'Reply' : 'Post')}
+          </button>
         </div>
         {replyTo && (
           <p className="mb-3 text-xs text-text-muted">Replying… <button onClick={() => setReplyTo(null)} className="text-primary">cancel</button></p>

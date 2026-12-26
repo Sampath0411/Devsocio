@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../data/ai_client.dart';
+import '../../data/api_error.dart';
 import '../../data/credits_api.dart';
 import '../../data/post_repository.dart';
 import '../../data/upload_client.dart';
@@ -69,8 +70,21 @@ class _CreatePostFormState extends ConsumerState<_CreatePostForm> {
       setState(() => _imageUrl.text = url);
       if (mounted) showToast(context, 'Image uploaded.');
     } catch (e) {
-      if (mounted) showToast(context, '$e', error: true);
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Upload failed.'),
+            error: true);
+      }
     }
+  }
+
+  /// Only https image URLs are allowed (rules cap length at 600 chars).
+  String? _validImageUrl(String raw) {
+    final v = raw.trim();
+    if (v.isEmpty) return null;
+    if (v.length > 600) return '';
+    final uri = Uri.tryParse(v);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return '';
+    return v;
   }
 
   Future<void> _previewAi() async {
@@ -95,8 +109,17 @@ class _CreatePostFormState extends ConsumerState<_CreatePostForm> {
       showToast(context, 'Write something first.', error: true);
       return;
     }
+    if (text.length > 5000) {
+      showToast(context, 'Post is too long (max 5000 characters).', error: true);
+      return;
+    }
     if (widget.me.banned) {
       showToast(context, 'Your account cannot post.', error: true);
+      return;
+    }
+    final imageUrl = _validImageUrl(_imageUrl.text);
+    if (imageUrl == '') {
+      showToast(context, 'Image URL must be a valid https:// link.', error: true);
       return;
     }
     setState(() => _posting = true);
@@ -107,19 +130,32 @@ class _CreatePostFormState extends ConsumerState<_CreatePostForm> {
         'content': text,
         'authorUid': me.uid,
         'author': me.asAuthor.toMap(),
-        'imageUrl': _imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim(),
+        'imageUrl': imageUrl,
         'tags': me.techStack.take(2).toList(),
         'hashtags': parseHashtags(text),
       });
-      // Server-trusted +30 post reward (+50 referrer first post) — best effort.
-      ref.read(creditsApiProvider).tryCall(
-          () => ref.read(creditsApiProvider).postReward());
+      // Server-trusted +30 first-post reward; only claim credits if the server
+      // actually awarded them.
+      int awarded = 0;
+      try {
+        final res = await ref.read(creditsApiProvider).postReward();
+        awarded = (res['awarded'] as num?)?.toInt() ?? 0;
+      } catch (_) {
+        // Reward is best-effort; the post already exists.
+      }
       if (mounted) {
-        showToast(context, 'Posted! +30 credits');
+        showToast(
+            context,
+            awarded > 0
+                ? 'Posted! +$awarded credits'
+                : 'Posted!');
         Navigator.of(context).pop(true);
       }
     } catch (e) {
-      if (mounted) showToast(context, 'Failed to post: $e', error: true);
+      if (mounted) {
+        showToast(context, friendlyError(e, fallback: 'Failed to post.'),
+            error: true);
+      }
     } finally {
       if (mounted) setState(() => _posting = false);
     }

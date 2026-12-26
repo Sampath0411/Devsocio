@@ -7,6 +7,7 @@ import GithubManager from '../components/GithubManager'
 import { generateBio } from '../lib/ai'
 import { uploadImage, cloudinaryConfigured } from '../lib/upload'
 import { detectLink } from '../lib/links'
+import { isSafeImageUrl, cssImageUrl } from '../lib/url'
 import { STACK_COLORS } from '../data/mock'
 import { Sparkles, Camera, Handshake, Rocket, Plus, X } from '../components/icons'
 
@@ -31,6 +32,7 @@ export default function EditProfile() {
   // back to Firestore on a cold open before the user snapshot arrives.
   const [form, setForm] = useState(null)
   const [genning, setGenning] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [linkInput, setLinkInput] = useState('')
 
@@ -120,8 +122,44 @@ export default function EditProfile() {
   }
 
   const save = async () => {
-    if (!form || !user?.username) return
-    await saveProfileFields(form) // write-through to Firestore
+    if (!form || !user?.username || saving) return
+    const displayName = (form.displayName || '').trim()
+    if (!displayName) {
+      toast('Display name is required', { tone: 'warning' })
+      return
+    }
+    const avatar = (form.avatar || '').trim()
+    const coverUrl = (form.coverUrl || '').trim()
+    if (avatar && !isSafeImageUrl(avatar)) {
+      toast('Avatar must be a valid https:// image URL', { tone: 'warning' })
+      return
+    }
+    if (coverUrl && !isSafeImageUrl(coverUrl)) {
+      toast('Cover image must be a valid https:// image URL', { tone: 'warning' })
+      return
+    }
+    setSaving(true)
+    let ok = false
+    try {
+      ok = await saveProfileFields({
+        displayName,
+        bio: (form.bio || '').trim(),
+        techStack: form.techStack || [],
+        avatar,
+        coverUrl,
+        banner: form.banner || '',
+        links: form.links || {},
+        projects: Array.isArray(form.projects) ? form.projects : [],
+        openToCollab: !!form.openToCollab,
+        lookingForCofounder: !!form.lookingForCofounder,
+      })
+    } finally {
+      setSaving(false)
+    }
+    if (!ok) {
+      toast('Could not save profile — check your connection and try again', { tone: 'warning' })
+      return
+    }
     toast('Profile saved', { tone: 'success' })
     navigate(`/profile/${user.username}`)
   }
@@ -146,7 +184,7 @@ export default function EditProfile() {
             {cloudinaryConfigured() && (
               <label className="btn-ghost cursor-pointer text-xs">
                 <Camera size={14} /> {uploadingPhoto ? 'Uploading…' : 'Change photo'}
-                <input type="file" accept="image/*" className="hidden" onChange={onPickPhoto} disabled={uploadingPhoto} />
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={onPickPhoto} disabled={uploadingPhoto} />
               </label>
             )}
             <input className="input text-xs" placeholder="Avatar image URL"
@@ -158,7 +196,7 @@ export default function EditProfile() {
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-text-muted">Profile banner</label>
           <div className="h-20 w-full rounded-card bg-cover bg-center"
-            style={form.coverUrl ? { backgroundImage: `url(${form.coverUrl})` } : { background: form.banner || BANNERS[0] }} />
+            style={cssImageUrl(form.coverUrl) ? { backgroundImage: cssImageUrl(form.coverUrl) } : { background: BANNERS.includes(form.banner) ? form.banner : BANNERS[0] }} />
           <div className="mt-2 flex flex-wrap gap-2">
             {BANNERS.map((b) => (
               <button key={b} type="button" onClick={() => setForm({ ...form, banner: b, coverUrl: '' })}
@@ -239,7 +277,7 @@ export default function EditProfile() {
 
         <div className="flex justify-end gap-2">
           <button onClick={() => navigate(-1)} className="btn-ghost">Cancel</button>
-          <button onClick={save} className="btn-primary">Save</button>
+          <button onClick={save} disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>
