@@ -156,9 +156,16 @@ data class ChangelogItem(val kind: ChangelogKind, val text: String)
 data class ChangelogEntry(val version: String, val date: String, val items: List<ChangelogItem>)
 
 object Changelog {
-    const val CURRENT_VERSION = "2.0.0"
+    const val CURRENT_VERSION = "2.0.1"
 
     val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "2.0.1",
+            date = "December 2026",
+            items = listOf(
+                ChangelogItem(ChangelogKind.FIXED, "Fixed a crash that closed the app as soon as feed posts loaded after signing in"),
+            ),
+        ),
         ChangelogEntry(
             version = "2.0.0",
             date = "December 2026",

@@ -32,8 +32,8 @@ android {
         applicationId = "com.devsocio.devsocio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.0.1"
 
         buildConfigField("String", "API_BASE", envOrBuildConfig("API_BASE", "https://devsocio-black.vercel.app"))
         buildConfigField("String", "WEB_BASE_URL", envOrBuildConfig("WEB_BASE_URL", "https://devsocio-8f0c0.web.app"))

@@ -77,10 +77,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun LinkPreviewCard(text: String, modifier: Modifier = Modifier) {
+fun LinkPreviewCard(text: String, vm: AppViewModel, modifier: Modifier = Modifier) {
     val c = paperColors()
     val context = LocalContext.current
-    val vm = LocalAppViewModel.current
     val url = remember(text) { extractFirstUrl(text) } ?: return
     var preview by remember(url) { mutableStateOf<com.devsocio.devsocio.core.LinkPreviewData?>(null) }
     var loading by remember(url) { mutableStateOf(true) }
@@ -363,7 +362,7 @@ fun PostCard(
                 onMention = { handle -> onOpenProfile(handle) },
             )
         }
-        if (post.content.isNotEmpty()) LinkPreviewCard(post.content)
+        if (post.content.isNotEmpty()) LinkPreviewCard(post.content, vm)
 
         // Quoted repost
         post.repostOf?.let { repost ->

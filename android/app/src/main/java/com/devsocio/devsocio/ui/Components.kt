@@ -73,10 +73,6 @@ import com.devsocio.devsocio.core.paperColors
 import com.devsocio.devsocio.core.safeExternalUrl
 import java.util.Locale
 
-val LocalAppViewModel = androidx.compose.runtime.staticCompositionLocalOf<AppViewModel> {
-    error("AppViewModel was not provided")
-}
-
 fun Context.toast(message: String) {
     Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }
