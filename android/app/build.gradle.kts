@@ -85,6 +85,10 @@ android {
 
     lint {
         abortOnError = false
+        // Release lint vital pulls the full lint toolchain from Maven Central on
+        // every CI run (and has hit 429 rate limits). Keep release builds fast
+        // and deterministic; lint still runs locally via `./gradlew lint`.
+        checkReleaseBuilds = false
     }
 }
 
