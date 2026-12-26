@@ -347,6 +347,23 @@ fun explodeTagToExplore(tag: String): String? {
     return "#" + cleaned.take(40)
 }
 
+/** True when a post matches an Explore query (exact hashtag, or text/type/author/token contains). */
+fun postMatchesQuery(post: Post, query: String): Boolean {
+    val q = query.trim().lowercase(Locale.US)
+    if (q.isEmpty()) return true
+    if (q.startsWith("#")) {
+        val tag = q.removePrefix("#").trim()
+        if (tag.isEmpty()) return true
+        return post.hashtags.any { it.removePrefix("#").lowercase(Locale.US) == tag }
+    }
+    return post.content.lowercase(Locale.US).contains(q) ||
+        post.type.lowercase(Locale.US).contains(q) ||
+        post.author.displayName.lowercase(Locale.US).contains(q) ||
+        post.author.username.lowercase(Locale.US).contains(q) ||
+        post.hashtags.any { it.lowercase(Locale.US).contains(q) } ||
+        post.searchTokens.any { it.lowercase(Locale.US).contains(q) }
+}
+
 /** Text shared from a post. */
 fun buildPostShareText(type: String, content: String, postId: String): String {
     val clipped = if (content.length > 200) content.substring(0, 200) + "." else content

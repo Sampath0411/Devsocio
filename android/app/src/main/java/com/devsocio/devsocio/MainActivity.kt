@@ -345,6 +345,13 @@ private fun MainNavHost(
                         vm = vm,
                         initialQuery = exploreQuery,
                         onOpenProfile = goProfile,
+                        onOpenPost = goPost,
+                        onHashtag = { tag ->
+                            explodeTagToExplore(tag)?.let { q ->
+                                exploreQuery = q
+                                exploreNonce += 1
+                            }
+                        },
                     )
                 }
             }

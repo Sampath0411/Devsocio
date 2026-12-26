@@ -22,6 +22,7 @@ import com.devsocio.devsocio.core.normalizeReferredBy
 import com.devsocio.devsocio.core.otherUidOf
 import com.devsocio.devsocio.core.parseHashtags
 import com.devsocio.devsocio.core.parseMentions
+import com.devsocio.devsocio.core.postMatchesQuery
 import com.devsocio.devsocio.core.resolveDeepLink
 import com.devsocio.devsocio.core.safeExternalUrl
 import com.devsocio.devsocio.core.sha256Hex
@@ -364,5 +365,28 @@ class CoreLogicTest {
         assertNull(resolveDeepLink("https", "devsocio.app", listOf("post")))
         assertNull(resolveDeepLink("https", "devsocio.app", listOf("admin", "x")))
         assertNull(resolveDeepLink("javascript", "post", listOf("x")))
+    }
+
+    @Test
+    fun postQueryMatchesHashtagsTextAndAuthor() {
+        val post = com.devsocio.devsocio.core.Post(
+            postId = "p1",
+            type = "Code Snippet",
+            content = "Building a Compose app with #Kotlin",
+            author = com.devsocio.devsocio.core.AuthorRef(uid = "u1", username = "sampath", displayName = "Sampath Saran"),
+            hashtags = listOf("#kotlin", "#compose"),
+            searchTokens = listOf("building", "compose", "app"),
+        )
+        assertTrue(postMatchesQuery(post, ""))
+        assertTrue(postMatchesQuery(post, "  #kotlin "))
+        assertTrue(postMatchesQuery(post, "#KOTLIN"))
+        assertTrue(postMatchesQuery(post, "#compose"))
+        assertFalse(postMatchesQuery(post, "#react"))
+        assertFalse(postMatchesQuery(post, "#kot"))
+        assertTrue(postMatchesQuery(post, "sampath"))
+        assertTrue(postMatchesQuery(post, "Snippet"))
+        assertTrue(postMatchesQuery(post, "compose app"))
+        assertFalse(postMatchesQuery(post, "python"))
+        assertTrue(postMatchesQuery(post, "#"))
     }
 }

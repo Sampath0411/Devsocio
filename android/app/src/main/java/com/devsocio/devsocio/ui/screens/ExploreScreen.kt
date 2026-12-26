@@ -49,12 +49,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devsocio.devsocio.AppViewModel
 import com.devsocio.devsocio.core.AppUser
+import com.devsocio.devsocio.core.Post
 import com.devsocio.devsocio.core.friendlyError
 import com.devsocio.devsocio.core.paperColors
+import com.devsocio.devsocio.core.postMatchesQuery
 import com.devsocio.devsocio.ui.AppTextField
 import com.devsocio.devsocio.ui.EmptyState
 import com.devsocio.devsocio.ui.PaperCard
 import com.devsocio.devsocio.ui.Pill
+import com.devsocio.devsocio.ui.PostCard
 import com.devsocio.devsocio.ui.SectionLabel
 import com.devsocio.devsocio.ui.UserRow
 import com.devsocio.devsocio.ui.toast
@@ -69,6 +72,8 @@ fun ExploreScreen(
     vm: AppViewModel,
     initialQuery: String = "",
     onOpenProfile: (String) -> Unit,
+    onOpenPost: (String) -> Unit,
+    onHashtag: (String) -> Unit,
 ) {
     val c = paperColors()
     val context = LocalContext.current
@@ -104,6 +109,28 @@ fun ExploreScreen(
                 }
             }.toList()
         if (filter == ExploreFilter.TRENDING) filtered.sortedByDescending { it.followersCount } else filtered
+    }
+
+    val postsVisible = query.isNotBlank() || filter == ExploreFilter.TRENDING
+    val postResults = remember(feed, users, query, filter, postsVisible) {
+        if (!postsVisible) emptyList()
+        else {
+            val userByUid = users.associateBy { it.uid }
+            feed.asSequence()
+                .filter { postMatchesQuery(it, query) }
+                .filter { post ->
+                    when (filter) {
+                        ExploreFilter.ALL -> true
+                        ExploreFilter.COLLAB -> userByUid[post.authorUid]?.openToCollab == true
+                        ExploreFilter.COFOUNDER -> userByUid[post.authorUid]?.lookingForCofounder == true
+                        ExploreFilter.BUILDERS -> userByUid[post.authorUid]?.devLevel == "Builder"
+                        ExploreFilter.TRENDING -> true
+                    }
+                }
+                .sortedByDescending { it.createdAtMillis ?: 0L }
+                .take(if (query.isBlank()) 10 else 25)
+                .toList()
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().background(c.bg)) {
@@ -166,26 +193,18 @@ fun ExploreScreen(
                     }
                 }
             }
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SectionLabel(if (query.isBlank()) "Suggested developers" else "Results")
-                    Spacer(Modifier.width(6.dp))
-                    Text("${results.size}", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (results.isEmpty()) {
+            if (results.isNotEmpty()) {
                 item {
-                    EmptyState(
-                        icon = Icons.Outlined.PersonSearch,
-                        title = "No developers found.",
-                        subtitle = "Try a different name, stack or filter.",
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel(if (query.isBlank()) "Suggested developers" else "Developers")
+                        Spacer(Modifier.width(6.dp))
+                        Text("${results.size}", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            } else {
-                items(results, key = { it.uid }) { user ->
+                items(results, key = { "u-${it.uid}" }) { user ->
                     UserTile(
                         vm = vm,
                         user = user,
@@ -193,6 +212,46 @@ fun ExploreScreen(
                         onOpenProfile = onOpenProfile,
                         onFollowError = { context.toast(it) },
                     )
+                }
+            } else if (!postsVisible) {
+                item {
+                    EmptyState(
+                        icon = Icons.Outlined.PersonSearch,
+                        title = "No developers found.",
+                        subtitle = "Try a different name, stack or filter.",
+                    )
+                }
+            }
+            if (postsVisible) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionLabel(if (filter == ExploreFilter.TRENDING && query.isBlank()) "Trending posts" else "Posts")
+                        Spacer(Modifier.width(6.dp))
+                        Text("${postResults.size}", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (postResults.isEmpty()) {
+                    item {
+                        EmptyState(
+                            icon = Icons.Outlined.Search,
+                            title = "No posts found.",
+                            subtitle = "Try a different keyword or #tag.",
+                        )
+                    }
+                } else {
+                    items(postResults, key = { "p-${it.postId}" }) { post ->
+                        PostCard(
+                            vm = vm,
+                            post = post,
+                            onOpenPost = { onOpenPost(post.postId) },
+                            onOpenProfile = onOpenProfile,
+                            onHashtag = onHashtag,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }
