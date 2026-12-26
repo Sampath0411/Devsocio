@@ -51,9 +51,6 @@ service cloud.firestore {
     function changedKeys() {
       return request.resource.data.diff(resource.data).affectedKeys()
     }
-    function isHttpsUrlOrEmpty(v) {
-      return v is string && v.size() <= 600
-    }
 
     // ---- Users & their private subcollections ----------------------------
     match /users/{uid} {
