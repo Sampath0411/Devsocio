@@ -1,6 +1,52 @@
-# DevSocio — Full Codebase Audit (Web, API/Rules, Flutter Mobile)
+# DevSocio - Full Codebase Audit (Web, API/Rules, Native Android)
 
-Original audit by OpenCode (read-only review) — **remediated below** (all findings fixed in the working tree; uncommitted).
+Original audit by OpenCode (read-only review) - **remediated below**. The findings and
+remediation table in this document describe the audit of the legacy Flutter build
+(`mobile/`), which has since been removed. See **"v2: UI redesign, native Android app
+and CI"** immediately below for the current state of the repository.
+
+## v2: UI redesign, native Android app and CI
+
+Follow-up delivery (2026-12-26):
+
+- **Web UI**: full redesign to the light editorial "Paper & Ink" system (warm paper `#F7F5F0`,
+  white surfaces, ink `#161513`, hairline borders `#E4DFD5`, cobalt `#2743F0`, tangerine
+  `#FF5A2B`; Bricolage Grotesque + Inter + JetBrains Mono). All routes, Firebase/API calls,
+  handlers, admin-claim gating and URL/image safety guards were preserved. Link detection now
+  matches registrable domains (`github.com` + subdomains only), `normalizeHttpUrl` rejects
+  whitespace/CSS delimiters, and `cssImageUrl` percent-encodes parentheses.
+- **Web tests**: Vitest + jsdom added (`npm test`): `src/lib/__tests__/{url,time,links,sanitize,filter,feed}.test.js` — **52 tests pass**.
+- **CSP fix**: the inline JSON-LD script hash is now pinned to the LF-normalized bytes Vercel
+  actually serves (`sha256-fHjKkE4b4/9tqdXSGthpn9IqgslrB7pcJEcLj3J+NH8=`), verified by
+  `scripts/verify-csp.mjs` in CI. `.gitattributes` keeps text files LF.
+- **Native Android app**: the Flutter client (`mobile/`) is removed (pointer README only) and
+  replaced by `android/` — Kotlin 2.1.21 + Jetpack Compose (Material 3), package/applicationId
+  `com.devsocio.devsocio`, minSdk 24 / target+compile SDK 36, AGP 8.11.2 / Gradle 8.13.
+  Feature parity: splash/landing/login/signup(+referral)/onboarding, Feed + stories + create post,
+  Explore (search, filters, trending hashtags, user cards, follow), Ideas board (AI score,
+  create, invest, collab), Messages/Chat (reads, typing, reactions, replies, forwards, collab
+  accept), Notifications, Profile/EditProfile/Follow lists, Post detail (comments, likes,
+  reposts, save, share, AI analysis, image upload w/ magic-byte sniffing), Credits (earn/spend,
+  history, rewards shop, top devs), Settings (theme, app lock, changelog, sign out), Admin
+  (ID-token `admin` claim via JWT payload decode, moderation, credits adjust, AI Copilot),
+  What's New changelog, 4-digit PIN + biometric app lock with background/inactivity relock,
+  and deep links (`devsocio://post|profile|u|chat/...`, https `/post/...`, `/u/...` on the three
+  app hosts).
+- **Android tests**: `android/app/src/test/.../CoreLogicTest.kt` — **31 JVM unit tests pass**
+  (hashtags/mentions/tokens, validation, referral, error envelopes, image URL + magic bytes +
+  MIME, safe external URLs, deep-link resolution, time/presence helpers, convo/typing/collab
+  helpers, SHA-256, JSON extraction, agent action descriptions, share text).
+- **CI**: `.github/workflows/ci.yml` — web job (`npm ci`, `npm test`, `npm run build`, CSP hash
+  check) and Android job (JDK 21, `testDebugUnitTest`, `assembleDebug`, optional signed
+  `assembleRelease` from `KEYSTORE_BASE64`/`KEYSTORE_PASSWORD`/`KEY_ALIAS`/`KEY_PASSWORD`
+  secrets), uploading web `dist`, test report and APK artifacts.
+- **API**: `https://devsocio-black.vercel.app` added to the default CORS allow-list.
+- **Remaining manual/optional items**: release keystore secrets in GitHub (optional signed APK),
+  Cloudinary env vars, Upstash Redis, OpenRouter key rotation (owner-owned), Firestore rules
+  emulator tests, signed-in instrumented UI tests.
+
+---
+
 Repo: `Sampath0411/Devsocio` @ `ded1ba6` (main)
 Date: 2026-12-26
 

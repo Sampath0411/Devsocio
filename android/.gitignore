@@ -1,0 +1,15 @@
+# Gradle
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+local.properties
+
+# Signing material - never commit
+key.properties
+*.jks
+*.keystore

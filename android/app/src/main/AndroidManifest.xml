@@ -1,0 +1,54 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".DevSocioApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.DevSocio">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.DevSocio"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep links: devsocio://post/{id}, profile/{username}, u/{username}, chat/{uid} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="devsocio" android:host="post" />
+                <data android:scheme="devsocio" android:host="profile" />
+                <data android:scheme="devsocio" android:host="u" />
+                <data android:scheme="devsocio" android:host="chat" />
+            </intent-filter>
+
+            <!-- Universal-style links: https://devsocio.app/post/{id} -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="devsocio.app" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="devsocio.app" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="devsocio-black.vercel.app" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="devsocio-black.vercel.app" android:pathPrefix="/u/" />
+                <data android:scheme="https" android:host="devsocio-8f0c0.web.app" android:pathPrefix="/post/" />
+                <data android:scheme="https" android:host="devsocio-8f0c0.web.app" android:pathPrefix="/u/" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
