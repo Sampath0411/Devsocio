@@ -135,19 +135,19 @@ export default function Credits() {
   return (
     <div className="mx-auto w-full max-w-3xl">
       <div className="mb-5 flex items-center justify-between">
-        <h1 className="font-display text-xl font-bold text-white">Credits Dashboard</h1>
-        <div className="flex gap-1 rounded-xl border border-border p-1" style={{ background: 'rgba(20,33,61,0.6)' }}>
+        <h1 className="font-display text-xl font-bold text-text-primary">Credits Dashboard</h1>
+        <div className="flex gap-1 rounded-xl border border-border bg-surface-2 p-1">
           <button
             onClick={() => setTab('overview')}
             className={`rounded-input px-4 py-1.5 text-sm font-semibold transition-all ${
-              tab === 'overview' ? 'bg-primary text-black shadow-glow-sm' : 'text-text-muted hover:text-white'
+              tab === 'overview' ? 'bg-primary text-white shadow-glow-sm' : 'text-text-muted hover:text-text-primary'
             }`}>
             Overview
           </button>
           <button
             onClick={() => setTab('history')}
             className={`rounded-input px-4 py-1.5 text-sm font-semibold transition-all ${
-              tab === 'history' ? 'bg-primary text-black shadow-glow-sm' : 'text-text-muted hover:text-white'
+              tab === 'history' ? 'bg-primary text-white shadow-glow-sm' : 'text-text-muted hover:text-text-primary'
             }`}>
             History
           </button>
@@ -156,8 +156,7 @@ export default function Credits() {
 
       {/* Balance card */}
       <div
-        className="mb-5 overflow-hidden rounded-2xl border border-primary/25 p-5"
-        style={{ background: 'linear-gradient(135deg, rgba(252,163,17,0.1) 0%, rgba(20,33,61,0.95) 100%)' }}
+        className="mb-5 overflow-hidden rounded-card border border-primary/25 bg-surface p-5 shadow-card"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -186,15 +185,14 @@ export default function Credits() {
 
       {tab === 'history' ? (
         <div className="card">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-white">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
             <span className="h-1 w-4 rounded-full bg-primary" /> Transaction History
           </h2>
           <div className="space-y-2">
             {log.length === 0
               ? <p className="py-6 text-center text-sm text-text-muted">No transactions yet.</p>
               : log.map((tx) => (
-                <div key={tx.id} className="flex items-center justify-between rounded-input border border-border px-3 py-2.5 text-sm"
-                  style={{ background: 'rgba(13,22,40,0.5)' }}>
+                <div key={tx.id} className="flex items-center justify-between rounded-input border border-border bg-bg px-3 py-2.5 text-sm">
                   <span className="text-text-muted">{tx.description}</span>
                   <span className={tx.amount > 0 ? 'font-bold text-success' : 'font-bold text-danger'}>
                     {tx.amount > 0 ? '+' : ''}{tx.amount}
@@ -222,7 +220,7 @@ export default function Credits() {
 
           <div className="grid gap-5 md:grid-cols-2">
             <div className="card">
-              <h2 className="mb-4 flex items-center gap-2 font-display text-sm font-bold text-white">
+              <h2 className="mb-4 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
                 <span className="h-1 w-4 rounded-full bg-primary" /> Earn Credits
               </h2>
               <ul className="space-y-2.5 text-sm">
@@ -236,7 +234,7 @@ export default function Credits() {
             </div>
 
             <div className="card">
-              <h2 className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-white">
+              <h2 className="mb-1 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
                 <Trophy size={14} className="text-primary" /> Top Developers
               </h2>
               <p className="mb-3 text-[11px] text-text-muted">Ranked by total credits</p>
@@ -260,7 +258,7 @@ export default function Credits() {
             </div>
           </div>
 
-          <h2 className="mb-3 mt-6 flex items-center gap-2 font-display text-sm font-bold text-white">
+          <h2 className="mb-3 mt-6 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
             <span className="h-1 w-4 rounded-full bg-primary" /> Rewards Shop
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -272,12 +270,11 @@ export default function Credits() {
               return (
                 <div key={r.id} className="card flex flex-col group transition-all hover:border-primary/30">
                   <span
-                    className="grid h-11 w-11 place-items-center rounded-xl"
-                    style={{ background: 'rgba(252,163,17,0.1)', border: '1px solid rgba(252,163,17,0.2)' }}
+                    className="grid h-11 w-11 place-items-center rounded-xl border border-primary/20 bg-primary-tint"
                   >
                     <Icon size={20} className="text-primary" />
                   </span>
-                  <p className="mt-3 font-bold text-white text-sm">{r.name}</p>
+                  <p className="mt-3 font-bold text-text-primary text-sm">{r.name}</p>
                   <p className="flex-1 text-xs text-text-muted mt-1">{r.desc}</p>
                   <button
                     onClick={() => redeem(r)}

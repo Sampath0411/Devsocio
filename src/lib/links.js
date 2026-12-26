@@ -1,5 +1,10 @@
 // Detect a social platform from a pasted URL and extract a display handle.
 // Returns { platform, url, handle }. Platform drives which icon to show.
+
+// Match a hostname against a registrable domain, allowing subdomains but not
+// lookalikes (e.g. github.com.evil.example or notgithub.com must not match).
+const onDomain = (host, domain) => host === domain || host.endsWith(`.${domain}`)
+
 export function detectLink(raw) {
   if (!raw) return null
   let url = raw.trim()
@@ -13,8 +18,8 @@ export function detectLink(raw) {
     return { platform: 'link', url, handle: raw }
   }
   const seg = path.split('/')[0] || ''
-  if (host.includes('github.com')) return { platform: 'github', url, handle: seg || 'github' }
-  if (host.includes('linkedin.com')) {
+  if (onDomain(host, 'github.com')) return { platform: 'github', url, handle: seg || 'github' }
+  if (onDomain(host, 'linkedin.com')) {
     // linkedin.com/in/<handle>, /company/<name>, /school/<name>
     const parts = path.split('/')
     const handle = (parts[0] === 'in' || parts[0] === 'company' || parts[0] === 'school')
@@ -22,10 +27,10 @@ export function detectLink(raw) {
       : (parts[0] || 'linkedin')
     return { platform: 'linkedin', url, handle }
   }
-  if (host.includes('twitter.com') || host.includes('x.com')) return { platform: 'twitter', url, handle: seg || 'x' }
-  if (host.includes('instagram.com')) return { platform: 'instagram', url, handle: seg || 'instagram' }
-  if (host.includes('youtube.com') || host.includes('youtu.be')) return { platform: 'youtube', url, handle: seg || 'youtube' }
-  if (host.includes('dev.to')) return { platform: 'devto', url, handle: seg || 'dev.to' }
+  if (onDomain(host, 'twitter.com') || onDomain(host, 'x.com')) return { platform: 'twitter', url, handle: seg || 'x' }
+  if (onDomain(host, 'instagram.com')) return { platform: 'instagram', url, handle: seg || 'instagram' }
+  if (onDomain(host, 'youtube.com') || onDomain(host, 'youtu.be')) return { platform: 'youtube', url, handle: seg || 'youtube' }
+  if (onDomain(host, 'dev.to')) return { platform: 'devto', url, handle: seg || 'dev.to' }
   return { platform: 'portfolio', url, handle: host }
 }
 

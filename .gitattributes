@@ -1,0 +1,15 @@
+# Normalize text files to LF in the repository (matches Linux CI/Vercel checkouts).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.jar binary
+*.jks binary
+*.keystore binary
+*.docx binary

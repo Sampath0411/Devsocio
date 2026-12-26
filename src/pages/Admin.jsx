@@ -18,9 +18,9 @@ import {
 
 // Sign-up method → display label, colour and icon.
 const PROVIDERS = [
-  { key: 'google', label: 'Google', color: '#EA4335', Icon: GoogleMark },
-  { key: 'github', label: 'GitHub', color: '#FFFFFF', Icon: GithubMark },
-  { key: 'email', label: 'Email / Password', color: '#00C896', Icon: Mail },
+  { key: 'google', label: 'Google', color: '#C5221F', Icon: GoogleMark },
+  { key: 'github', label: 'GitHub', color: '#161513', Icon: GithubMark },
+  { key: 'email', label: 'Email / Password', color: '#0B7A45', Icon: Mail },
 ]
 
 // Normalise a stored provider value; anything unrecognised counts as email.
@@ -294,7 +294,7 @@ export default function Admin() {
                 </span>
                 <span className="text-text-muted"><b className="text-text-primary">{n}</b> · {pct}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-bg">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
                 <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: color }} />
               </div>
             </div>

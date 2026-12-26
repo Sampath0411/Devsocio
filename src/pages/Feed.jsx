@@ -33,7 +33,7 @@ export default function Feed() {
     <div className="mx-auto w-full max-w-feed">
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">Your Feed</h1>
+          <h1 className="font-display text-2xl font-bold text-text-primary">Your Feed</h1>
           <p className="text-xs text-text-muted mt-0.5">Powered by your follows &amp; stack</p>
         </div>
         <motion.button
@@ -46,8 +46,7 @@ export default function Feed() {
         </motion.button>
       </div>
 
-      <div className="rounded-2xl border border-border mb-5 overflow-hidden"
-        style={{ background: 'rgba(20,33,61,0.5)' }}>
+      <div className="card mb-5 overflow-hidden !p-0">
         <Stories />
       </div>
 

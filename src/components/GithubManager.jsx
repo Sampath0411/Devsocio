@@ -181,7 +181,7 @@ export default function GithubManager({ link, projects: rawProjects, onLink, onP
         {modal && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center px-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setModal(false)} />
+            <div className="absolute inset-0 bg-ink/50" onClick={() => setModal(false)} />
             <motion.div initial={{ scale: 0.96, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.96, opacity: 0 }}
               className="card relative z-10 flex max-h-[80vh] w-full max-w-lg flex-col" onClick={(e) => e.stopPropagation()}>
               <div className="mb-3 flex items-center justify-between">

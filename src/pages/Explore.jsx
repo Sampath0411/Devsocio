@@ -112,7 +112,7 @@ export default function Explore() {
             className={`pill border transition-all ${
               filter === f
                 ? 'border-primary bg-primary/15 text-primary shadow-glow-sm'
-                : 'border-border text-text-muted hover:border-primary/40 hover:text-white'
+                : 'border-border text-text-muted hover:border-primary/40 hover:text-text-primary'
             }`}>
             {f}
           </button>
@@ -126,12 +126,11 @@ export default function Explore() {
       </div>
 
       {topDev && !needle && filter === 'All' && !tagFilter && (
-        <div className="card mb-5 flex items-center gap-4 border-primary/30"
-          style={{ background: 'rgba(252,163,17,0.06)' }}>
+        <div className="card mb-5 flex items-center gap-4 border-primary/30 bg-primary-tint/60">
           <Avatar src={topDev.avatar} alt={topDev.displayName} size={56} ring />
           <div className="flex-1">
             <span className="pill border border-primary/40 text-primary">Top Developer by credits</span>
-            <Link to={`/profile/${topDev.username}`} className="mt-1 block font-bold text-white hover:text-primary">
+            <Link to={`/profile/${topDev.username}`} className="mt-1 block font-bold text-text-primary hover:text-primary">
               {topDev.displayName}
             </Link>
             <p className="text-xs text-text-muted line-clamp-2">{topDev.bio}</p>
@@ -157,7 +156,7 @@ export default function Explore() {
                       <Avatar src={u.avatar} alt={u.displayName} size={48} />
                     </Link>
                     <div className="min-w-0 flex-1">
-                      <Link to={`/profile/${u.username}`} className="font-bold text-white hover:text-primary transition-colors">{u.displayName}</Link>
+                      <Link to={`/profile/${u.username}`} className="font-bold text-text-primary hover:text-primary transition-colors">{u.displayName}</Link>
                       <p className="truncate text-xs text-text-muted">@{u.username}</p>
                     </div>
                     <button onClick={() => toggleFollow(u.uid)}
@@ -175,7 +174,7 @@ export default function Explore() {
                     {(u.techStack || []).slice(0, 3).map((s) => <StackPill key={s} name={s} />)}
                   </div>
                   <div className="mt-2 flex gap-2">
-                    {u.openToCollab && <span className="pill border border-success/40 bg-success/8 text-success"><Handshake size={11} /> Open to Collab</span>}
+                    {u.openToCollab && <span className="pill border border-success/40 bg-success-tint text-success"><Handshake size={11} /> Open to Collab</span>}
                     {u.lookingForCofounder && <span className="pill border border-primary/40 bg-primary/10 text-primary"><Rocket size={11} /> Co-founder</span>}
                   </div>
                 </div>
@@ -187,7 +186,7 @@ export default function Explore() {
 
       {trending.length > 0 && (
         <div className="card mt-5">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-white">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
             <span className="h-1 w-4 rounded-full bg-primary" />
             Trending Hashtags
           </h2>
@@ -198,7 +197,7 @@ export default function Explore() {
                 className={`pill border transition-colors ${
                   tagFilter === h.tag
                     ? 'border-primary bg-primary/20 text-primary'
-                    : 'border-primary/30 bg-primary/8 text-primary hover:bg-primary/15'
+                    : 'border-primary/30 bg-primary-tint text-primary hover:bg-primary/15'
                 }`}>
                 {h.tag} <span className="text-primary/60 ml-1">{h.posts}</span>
               </button>
@@ -209,7 +208,7 @@ export default function Explore() {
 
       {showPosts && (
         <div className="mt-6">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-white">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-bold text-text-primary">
             {filter === 'Trending'
               ? <><TrendingUp size={14} className="text-primary" /> Trending Posts</>
               : <>Posts{tagFilter ? ` tagged ${tagFilter}` : ''}{needle ? ` matching “${q.trim()}”` : ''}</>}

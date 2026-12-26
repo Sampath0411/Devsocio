@@ -2,29 +2,30 @@
 // Firestore collections (PRD §8.3); only the small constant tables live here.
 
 // Tech-stack tag → color, rendered as colorful pills (PRD §3.2.1).
+// Tuned to stay AA-readable as text on paper/white surfaces.
 export const STACK_COLORS = {
-  React: '#61DAFB',
-  'Next.js': '#FFFFFF',
-  TypeScript: '#3178C6',
-  JavaScript: '#F7DF1E',
+  React: '#087EA4',
+  'Next.js': '#161513',
+  TypeScript: '#1D4ED8',
+  JavaScript: '#8A6400',
   Python: '#3776AB',
-  Flutter: '#54C5F8',
-  Go: '#00ADD8',
-  Rust: '#FF7043',
-  Node: '#3C873A',
-  'Tailwind': '#38BDF8',
-  Firebase: '#FFCA28',
-  AWS: '#FF9900',
-  Figma: '#F24E1E',
-  Solidity: '#A6A6A6',
-  Swift: '#FA7343',
+  Flutter: '#0369A1',
+  Go: '#00758F',
+  Rust: '#B4431B',
+  Node: '#2E7D32',
+  'Tailwind': '#0369A1',
+  Firebase: '#B45309',
+  AWS: '#C2410C',
+  Figma: '#C4301A',
+  Solidity: '#57534E',
+  Swift: '#C2410C',
 }
 
 export const DEV_LEVELS = {
-  Beginner: { color: '#439a86' },
-  Builder: { color: '#007991' },
-  Senior: { color: '#439a86' },
-  Founder: { color: '#FFB800' },
+  Beginner: { color: '#0B7A45' },
+  Builder: { color: '#2743F0' },
+  Senior: { color: '#6D28D9' },
+  Founder: { color: '#B45309' },
 }
 
 // Credits shop — PRD §5.2. Costs and effects are enforced server-side in
@@ -54,10 +55,10 @@ export const EARN_RULES = [
 
 // `icon` maps to a key in TYPE_ICONS (src/components/postTypes.js).
 export const POST_TYPES = [
-  { type: 'Code Snippet', icon: 'Code2', tint: '#007991', ai: 'AI explains the code in 1 line' },
-  { type: 'Project Showcase', icon: 'ImageIcon', tint: '#439a86', ai: 'AI rates the project concept' },
-  { type: 'Idea Post', icon: 'Lightbulb', tint: '#FFB800', ai: 'AI gives market score + feedback' },
-  { type: 'Dev Meme', icon: 'Smile', tint: '#FF4C4C', ai: 'AI detects if it’s actually funny' },
-  { type: 'Question / Help', icon: 'HelpCircle', tint: '#439a86', ai: 'AI suggests a first answer' },
-  { type: 'Opinion / Take', icon: 'Flame', tint: '#FF7043', ai: 'AI finds counter-arguments' },
+  { type: 'Code Snippet', icon: 'Code2', tint: '#2743F0', ai: 'AI explains the code in 1 line' },
+  { type: 'Project Showcase', icon: 'ImageIcon', tint: '#0B7A45', ai: 'AI rates the project concept' },
+  { type: 'Idea Post', icon: 'Lightbulb', tint: '#B45309', ai: 'AI gives market score + feedback' },
+  { type: 'Dev Meme', icon: 'Smile', tint: '#BE185D', ai: 'AI detects if it’s actually funny' },
+  { type: 'Question / Help', icon: 'HelpCircle', tint: '#1A5FC4', ai: 'AI suggests a first answer' },
+  { type: 'Opinion / Take', icon: 'Flame', tint: '#C2410C', ai: 'AI finds counter-arguments' },
 ]

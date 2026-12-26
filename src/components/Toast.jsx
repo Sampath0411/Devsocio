@@ -8,9 +8,9 @@ const ToastContext = createContext(() => {})
 export const useToast = () => useContext(ToastContext)
 
 const TONE = {
-  primary: { color: '#FCA311', Icon: Coins },
-  success: { color: '#22C55E', Icon: Check },
-  warning: { color: '#FCA311', Icon: AlertTriangle },
+  primary: { color: '#2743F0', Icon: Coins },
+  success: { color: '#0B7A45', Icon: Check },
+  warning: { color: '#B45309', Icon: AlertTriangle },
 }
 
 let nextId = 1
@@ -34,7 +34,7 @@ export function ToastProvider({ children }) {
         role="status"
         aria-live="polite"
         aria-atomic="true"
-        className="fixed right-4 top-4 z-[60] flex w-80 max-w-[90vw] flex-col gap-2"
+        className="pointer-events-none fixed right-4 top-20 z-[70] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         <AnimatePresence>
           {toasts.map((t) => (
@@ -44,19 +44,19 @@ export function ToastProvider({ children }) {
               animate={{ opacity: 1, x: 0, y: 0 }}
               exit={{ opacity: 0, x: 40 }}
               transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="card flex items-center gap-3 py-3 shadow-[0_8px_30px_-10px_rgba(0,0,0,0.7)]"
-              style={{ borderColor: `${t.color}55` }}
+              className="pointer-events-auto flex items-center gap-3 rounded-card border bg-surface px-4 py-3 shadow-lift"
+              style={{ borderColor: `${t.color}40` }}
             >
               <motion.span
                 initial={{ rotateY: 0, scale: 0.6 }}
                 animate={{ rotateY: 360, scale: 1 }}
                 transition={{ duration: 0.5 }}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
-                style={{ backgroundColor: `${t.color}1a`, color: t.color }}
+                style={{ backgroundColor: `${t.color}18`, color: t.color }}
               >
                 <t.Icon size={16} />
               </motion.span>
-              <span className="text-sm font-medium">{t.message}</span>
+              <span className="text-sm font-medium text-text-primary">{t.message}</span>
             </motion.div>
           ))}
         </AnimatePresence>

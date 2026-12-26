@@ -129,22 +129,21 @@ export default function CreatePostModal({ open, onClose }) {
       {open && (
         <motion.div className="fixed inset-0 z-50 flex items-center justify-center px-4"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={publishing ? undefined : onClose} />
+          <div className="absolute inset-0 bg-ink/50" onClick={publishing ? undefined : onClose} />
           <motion.div
             initial={{ scale: 0.95, opacity: 0, y: 12 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 12 }}
             transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-            className="relative z-10 w-full max-w-lg space-y-4 rounded-2xl border border-border p-5 shadow-2xl"
-            style={{ background: 'linear-gradient(135deg, #14213D 0%, #0D1628 100%)' }}
+            className="relative z-10 w-full max-w-lg space-y-4 rounded-card border border-border bg-surface p-5 shadow-lift"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-white">Create Post</h2>
+              <h2 className="font-display text-lg font-bold text-text-primary">Create Post</h2>
               <button
                 onClick={onClose}
                 disabled={publishing}
                 aria-label="Close"
-                className="grid h-8 w-8 place-items-center rounded-full border border-border text-text-muted hover:border-white/30 hover:text-white transition-all disabled:opacity-40"
+                className="grid h-8 w-8 place-items-center rounded-full border border-border text-text-muted hover:border-primary/40 hover:text-text-primary transition-all disabled:opacity-40"
               >
                 <X size={15} />
               </button>
@@ -161,7 +160,7 @@ export default function CreatePostModal({ open, onClose }) {
                     className={`pill border text-xs font-semibold transition-all ${
                       active
                         ? 'shadow-glow-sm'
-                        : 'border-border text-text-muted hover:border-primary/40 hover:text-white'
+                        : 'border-border text-text-muted hover:border-primary/40 hover:text-text-primary'
                     }`}
                     style={active ? {
                       borderColor: tint,
@@ -195,7 +194,7 @@ export default function CreatePostModal({ open, onClose }) {
                 <div className="relative">
                   <img src={imageUrl} alt="preview" className="max-h-48 w-full rounded-card object-cover" />
                   <button onClick={() => setImageUrl('')} aria-label="Remove image"
-                    className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-black/60 text-white">
+                    className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-ink/75 text-white">
                     <X size={14} />
                   </button>
                 </div>
@@ -206,8 +205,7 @@ export default function CreatePostModal({ open, onClose }) {
             </div>
 
             <div
-              className="rounded-xl border border-primary/20 p-3.5"
-              style={{ background: 'rgba(252,163,17,0.04)' }}
+              className="rounded-card border border-primary/20 bg-primary-tint/60 p-3.5"
             >
               <div className="flex items-center justify-between gap-3">
                 <p className="flex-1 text-xs text-text-muted leading-relaxed">

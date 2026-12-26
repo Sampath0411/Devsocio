@@ -10,11 +10,11 @@ import { Avatar } from './ui'
 import DevSocioLogo from './Logo'
 import {
   Home, Compass, Lightbulb, Mail, Bell, Search, Plus,
-  User, Coins, Settings, LogOut, ShieldAlert, UserPlus,
+  User, Coins, Settings, LogOut, ShieldAlert, UserPlus, ChevronDown, PenSquare,
 } from './icons'
 
 // Live unread-notifications count for the signed-in user. A single
-// subscription is shared by the desktop and mobile navs (both render at once)
+// subscription is shared by the desktop sidebar, top bar and mobile nav
 // so the query isn't duplicated.
 let unreadSub = null
 let unreadUid = null
@@ -44,14 +44,14 @@ function useUnreadCount() {
   return n
 }
 
-// Orange notification badge
+// Cobalt notification badge
 function Badge({ n }) {
   if (!n) return null
   return (
     <motion.span
       initial={{ scale: 0 }}
       animate={{ scale: 1 }}
-      className="absolute -right-1.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[9px] font-bold text-black shadow-glow-sm"
+      className="absolute -right-2 -top-1.5 grid h-4 min-w-[16px] place-items-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-white ring-2 ring-surface"
     >
       {n > 9 ? '9+' : n}
     </motion.span>
@@ -90,18 +90,22 @@ function ProfileMenu() {
 
   if (!user) return null
 
-  const item = 'flex w-full items-center gap-2.5 rounded-input px-2.5 py-2 text-sm text-text-muted hover:bg-surface-2 hover:text-white transition-colors'
+  const item = 'flex w-full items-center gap-2.5 rounded-input px-2.5 py-2 text-sm text-text-secondary hover:bg-surface-2 hover:text-text-primary transition-colors'
 
   return (
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-pill border border-border p-1 pr-2 transition-all duration-200 hover:border-primary/50 hover:shadow-glow-sm"
+        aria-label="Account menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="flex min-h-[44px] items-center gap-2 rounded-pill border border-border bg-surface p-1 pr-2.5 transition-all duration-200 hover:border-primary/40 hover:shadow-card"
       >
-        <Avatar src={user.avatar} alt={user.displayName} size={30} />
-        <span className="hidden max-w-[90px] truncate text-sm font-medium text-text-secondary md:block">
+        <Avatar src={user.avatar} alt={user.displayName} size={32} />
+        <span className="hidden max-w-[96px] truncate text-sm font-semibold text-text-primary md:block">
           {user.displayName}
         </span>
+        <ChevronDown size={14} className={`hidden text-text-muted transition-transform md:block ${open ? 'rotate-180' : ''}`} />
       </button>
 
       <AnimatePresence>
@@ -111,8 +115,8 @@ function ProfileMenu() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-            className="absolute right-0 mt-2 w-64 rounded-card border border-border bg-surface p-1.5 shadow-2xl z-50"
-            style={{ background: 'linear-gradient(135deg, #1A2B4E, #14213D)' }}
+            role="menu"
+            className="absolute right-0 z-50 mt-2 w-64 rounded-card border border-border bg-surface p-1.5 shadow-lift"
           >
             {/* Profile header */}
             <Link
@@ -122,7 +126,7 @@ function ProfileMenu() {
             >
               <Avatar src={user.avatar} alt={user.displayName} size={44} />
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-white">{user.displayName}</p>
+                <p className="truncate text-sm font-bold text-text-primary">{user.displayName}</p>
                 <p className="truncate text-xs text-text-muted">@{user.username}</p>
               </div>
             </Link>
@@ -131,8 +135,7 @@ function ProfileMenu() {
             <Link
               to="/credits"
               onClick={() => setOpen(false)}
-              className="my-1.5 flex items-center justify-between rounded-input border border-primary/25 px-3 py-2 transition-all hover:border-primary/50"
-              style={{ background: 'rgba(252,163,17,0.08)' }}
+              className="my-1.5 flex items-center justify-between rounded-input border border-primary/15 bg-primary-tint px-3 py-2 transition-all hover:border-primary/40"
             >
               <span className="flex items-center gap-2 text-sm font-semibold text-primary">
                 <Coins size={16} /> Credits
@@ -159,10 +162,10 @@ function ProfileMenu() {
 
             <div className="my-1.5 h-px bg-border" />
 
-            <button onClick={doLogout} className={`${item} hover:text-danger`}>
+            <button onClick={doLogout} className={`${item} hover:!bg-danger-tint hover:!text-danger`}>
               <LogOut size={16} /> Log out
             </button>
-            <p className="px-2.5 pb-1 pt-1 text-[10px] text-text-muted truncate">
+            <p className="truncate px-2.5 pb-1 pt-1 text-[10px] text-text-muted">
               {firebaseUser?.email || 'signed in'}
             </p>
           </motion.div>
@@ -172,11 +175,77 @@ function ProfileMenu() {
   )
 }
 
+// ── Desktop sidebar ──
+function Sidebar({ unread }) {
+  const navigate = useNavigate()
+  const user = useStore((s) => s.user)
+  return (
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-sidebar flex-col border-r border-border bg-surface lg:flex">
+      <div className="px-5 pb-2 pt-6">
+        <Link to="/feed" aria-label="DevSocio home" className="inline-flex">
+          <DevSocioLogo size="md" />
+        </Link>
+      </div>
+
+      <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3" aria-label="Primary">
+        {NAV.map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            className={({ isActive }) =>
+              `group flex items-center gap-3 rounded-input px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+                isActive
+                  ? 'bg-primary-tint text-primary'
+                  : 'text-text-secondary hover:bg-surface-2 hover:text-text-primary'
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span className="relative">
+                  <n.Icon size={19} strokeWidth={isActive ? 2.4 : 2} />
+                  {n.to === '/notifications' && <Badge n={unread} />}
+                </span>
+                <span>{n.label}</span>
+                {isActive && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="space-y-3 border-t border-border p-4">
+        <button
+          onClick={() => navigate('/feed?create=1')}
+          className="btn-primary w-full"
+        >
+          <PenSquare size={16} /> Create post
+        </button>
+
+        <Link
+          to="/credits"
+          className="flex items-center justify-between rounded-input border border-border bg-surface-2/60 px-3 py-2.5 transition-colors hover:border-primary/30 hover:bg-primary-tint"
+        >
+          <span className="flex items-center gap-2 text-sm font-semibold text-text-primary">
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-primary/10 text-primary">
+              <Coins size={14} />
+            </span>
+            Credits
+          </span>
+          <span className="text-sm font-bold text-primary">{formatNum(user?.credits ?? 0)}</span>
+        </Link>
+
+        <p className="px-1 text-[11px] leading-relaxed text-text-muted">
+          Where developers live online.
+        </p>
+      </div>
+    </aside>
+  )
+}
+
 function TopNav() {
   const navigate = useNavigate()
-  const unread = useUnreadCount()
   const [search, setSearch] = useState('')
-  const [searchFocused, setSearchFocused] = useState(false)
 
   const runSearch = (e) => {
     e.preventDefault()
@@ -184,81 +253,44 @@ function TopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border backdrop-blur-xl"
-      style={{ background: 'rgba(0,0,0,0.85)' }}>
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
-        {/* Logo */}
-        <Link to="/feed">
-          <DevSocioLogo size="md" />
+    <header className="sticky top-0 z-30 border-b border-border bg-bg">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+        {/* Logo — mobile / tablet only (desktop has the sidebar) */}
+        <Link to="/feed" aria-label="DevSocio home" className="lg:hidden">
+          <DevSocioLogo size="sm" />
         </Link>
 
-        {/* Search (desktop) */}
-        <form onSubmit={runSearch} className="relative hidden flex-1 max-w-sm md:block ml-4">
+        {/* Search (≥ sm) */}
+        <form onSubmit={runSearch} role="search" className="relative hidden flex-1 sm:block sm:max-w-sm lg:ml-0">
           <Search
             size={15}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"
           />
           <input
-            className="input pl-9 pr-4 text-sm"
+            className="input py-2 pl-9 pr-4 text-sm"
             placeholder="Search devs, stacks, #tags…"
+            aria-label="Search DevSocio"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
           />
         </form>
 
-        <div className="ml-auto flex items-center gap-1">
-          {/* Search icon (mobile → Explore) */}
+        <div className="ml-auto flex items-center gap-2">
+          {/* Search icon (mobile) */}
           <Link
             to="/explore"
             aria-label="Search"
-            className="grid h-9 w-9 place-items-center rounded-input text-text-muted hover:text-white md:hidden transition-colors"
+            className="grid h-11 w-11 place-items-center rounded-input text-text-secondary hover:bg-surface-2 hover:text-text-primary sm:hidden transition-colors"
           >
             <Search size={20} />
           </Link>
 
-          {/* Primary nav (desktop only) */}
-          <nav className="hidden items-center gap-0.5 md:flex">
-            {NAV.map((n) => (
-              <NavLink
-                key={n.to}
-                to={n.to}
-                title={n.label}
-                className={({ isActive }) =>
-                  `relative flex flex-col items-center rounded-input px-3 py-2 transition-all duration-200 ${
-                    isActive ? 'text-primary' : 'text-text-muted hover:text-white hover:bg-surface-2'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className="relative">
-                      <n.Icon size={20} />
-                      {n.to === '/notifications' && <Badge n={unread} />}
-                    </span>
-                    {isActive && (
-                      <motion.span
-                        layoutId="nav-active"
-                        className="absolute -bottom-[9px] h-0.5 w-6 rounded-full nav-active-indicator"
-                        transition={{ type: 'spring', stiffness: 400, damping: 35 }}
-                      />
-                    )}
-                  </>
-                )}
-              </NavLink>
-            ))}
-          </nav>
-
-          {/* Create button */}
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
+          <button
             onClick={() => navigate('/feed?create=1')}
-            className="btn-primary hidden !px-4 !py-2 md:inline-flex ml-1"
+            className="btn-primary hidden !px-4 !py-2 sm:inline-flex"
           >
             <Plus size={16} /> <span>Create</span>
-          </motion.button>
+          </button>
 
           <ProfileMenu />
         </div>
@@ -283,24 +315,26 @@ function RightPanel() {
     .slice(0, 5)
     .map(([tag, n]) => ({ tag, posts: n }))
 
+  const heading = 'mb-3 flex items-center gap-2 text-sm font-bold text-text-primary'
+
   return (
-    <aside className="sticky top-[88px] hidden h-fit w-72 shrink-0 space-y-4 lg:block">
+    <aside className="sticky top-[88px] hidden h-fit w-72 shrink-0 space-y-4 xl:block" aria-label="Discover">
       {people.length > 0 && (
         <div className="card">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-            <span className="h-1 w-4 rounded-full bg-primary" />
+          <h3 className={heading}>
+            <span className="h-1 w-4 rounded-full bg-primary" aria-hidden="true" />
             Suggested for you
           </h3>
           <div className="space-y-3">
             {people.slice(0, 3).map((u) => (
-              <div key={u.uid} className="flex items-center gap-2">
-                <Link to={`/profile/${u.username}`}>
+              <div key={u.uid} className="flex items-center gap-2.5">
+                <Link to={`/profile/${u.username}`} aria-label={`${u.displayName} profile`}>
                   <Avatar src={u.avatar} alt={u.displayName} size={36} />
                 </Link>
                 <div className="min-w-0 flex-1">
                   <Link
                     to={`/profile/${u.username}`}
-                    className="block truncate text-sm font-semibold text-white hover:text-primary transition-colors"
+                    className="block truncate text-sm font-semibold text-text-primary hover:text-primary transition-colors"
                   >
                     {u.displayName}
                   </Link>
@@ -310,10 +344,10 @@ function RightPanel() {
                 </div>
                 <button
                   onClick={() => toggleFollow(u.uid)}
-                  className={`pill border text-xs transition-all ${
+                  className={`pill border px-3 py-1.5 text-xs transition-all ${
                     following[u.uid]
-                      ? 'border-success/40 text-success bg-success/10'
-                      : 'border-primary/40 text-primary hover:bg-primary/10'
+                      ? 'border-success/30 bg-success-tint text-success'
+                      : 'border-primary/30 bg-primary-tint text-primary hover:border-primary/60'
                   }`}
                 >
                   {following[u.uid] ? 'Following' : 'Follow'}
@@ -326,23 +360,23 @@ function RightPanel() {
 
       {trending.length > 0 && (
         <div className="card">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-            <span className="h-1 w-4 rounded-full bg-primary" />
+          <h3 className={heading}>
+            <span className="h-1 w-4 rounded-full bg-accent" aria-hidden="true" />
             Trending
           </h3>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {trending.map((h, i) => (
-              <li key={h.tag} className="flex items-center justify-between text-sm">
+              <li key={h.tag} className="flex items-center justify-between gap-2 text-sm">
                 <Link
                   to={`/explore?tag=${encodeURIComponent(h.tag)}`}
-                  className="flex items-center gap-2"
+                  className="flex min-w-0 items-center gap-2"
                 >
-                  <span className="text-xs font-bold text-text-muted w-4">{i + 1}</span>
-                  <span className="font-medium text-primary hover:text-primary-soft transition-colors">
+                  <span className="w-4 shrink-0 text-xs font-bold text-text-muted">{i + 1}</span>
+                  <span className="truncate font-medium text-primary hover:text-primary-dark transition-colors">
                     {h.tag}
                   </span>
                 </Link>
-                <span className="text-xs text-text-muted">{h.posts} posts</span>
+                <span className="shrink-0 text-xs text-text-muted">{h.posts} posts</span>
               </li>
             ))}
           </ul>
@@ -351,19 +385,19 @@ function RightPanel() {
 
       {leaderboard.length > 0 && (
         <div className="card">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-            <span className="h-1 w-4 rounded-full bg-primary" />
+          <h3 className={heading}>
+            <span className="h-1 w-4 rounded-full bg-primary" aria-hidden="true" />
             Leaderboard
           </h3>
-          <ol className="space-y-2">
+          <ol className="space-y-2.5">
             {leaderboard.map((row) => (
               <li key={row.rank} className="flex items-center gap-2 text-sm">
-                <span className={`w-5 text-center text-xs font-bold ${row.rank <= 3 ? 'text-primary' : 'text-text-muted'}`}>
+                <span className={`w-5 shrink-0 text-center text-xs font-bold ${row.rank <= 3 ? 'text-primary' : 'text-text-muted'}`}>
                   {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : row.rank}
                 </span>
                 <Avatar src={row.user.avatar} alt={row.user.displayName} size={26} />
                 <span className="flex-1 truncate text-text-secondary">{row.user.displayName}</span>
-                <span className="flex items-center gap-1 text-xs font-bold text-primary">
+                <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-primary">
                   <Coins size={11} /> {formatNum(row.credits)}
                 </span>
               </li>
@@ -375,10 +409,9 @@ function RightPanel() {
   )
 }
 
-// Bottom tab bar — mobile only
-function BottomNav() {
+// Bottom tab bar — mobile & tablet only
+function BottomNav({ unread }) {
   const navigate = useNavigate()
-  const unread = useUnreadCount()
   return (
     <>
       {/* Floating create button */}
@@ -386,15 +419,15 @@ function BottomNav() {
         whileTap={{ scale: 0.92 }}
         onClick={() => navigate('/feed?create=1')}
         aria-label="Create post"
-        className="fixed bottom-20 right-4 z-50 grid h-14 w-14 place-items-center rounded-full bg-primary text-black shadow-glow md:hidden"
-        style={{ boxShadow: '0 0 24px rgba(252,163,17,0.5)' }}
+        className="fixed bottom-[76px] right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-primary text-white shadow-lift lg:hidden"
       >
-        <Plus size={24} strokeWidth={2.5} />
+        <Plus size={22} strokeWidth={2.5} />
       </motion.button>
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border md:hidden backdrop-blur-xl"
-        style={{ background: 'rgba(0,0,0,0.92)' }}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface lg:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        aria-label="Mobile"
       >
         <div className="mx-auto flex max-w-md items-stretch justify-around">
           {NAV.map((n) => (
@@ -403,27 +436,19 @@ function BottomNav() {
               to={n.to}
               aria-label={n.label}
               className={({ isActive }) =>
-                `flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] transition-all duration-200 ${
-                  isActive ? 'text-primary' : 'text-text-muted'
+                `flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors duration-200 ${
+                  isActive ? 'text-primary' : 'text-text-muted hover:text-text-primary'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
-                  <motion.span
-                    className="relative"
-                    animate={{ scale: isActive ? 1.15 : 1 }}
-                    transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                  >
-                    <n.Icon size={22} />
+                  <span className="relative">
+                    <n.Icon size={21} strokeWidth={isActive ? 2.4 : 2} />
                     {n.to === '/notifications' && <Badge n={unread} />}
-                  </motion.span>
-                  {isActive && (
-                    <motion.span
-                      layoutId="bottom-nav-dot"
-                      className="h-1 w-1 rounded-full bg-primary"
-                    />
-                  )}
+                  </span>
+                  <span className="truncate">{n.label}</span>
+                  <span className={`h-1 w-1 rounded-full ${isActive ? 'bg-primary' : 'bg-transparent'}`} aria-hidden="true" />
                 </>
               )}
             </NavLink>
@@ -435,14 +460,18 @@ function BottomNav() {
 }
 
 export default function Layout({ children, wide }) {
+  const unread = useUnreadCount()
   return (
     <div className="min-h-screen bg-bg">
-      <TopNav />
-      <div className="mx-auto flex max-w-6xl gap-6 px-4 pb-24 pt-6 md:pb-6">
-        <main className="min-w-0 flex-1">{children}</main>
-        {!wide && <RightPanel />}
+      <Sidebar unread={unread} />
+      <div className="lg:pl-sidebar">
+        <TopNav />
+        <div className="mx-auto flex max-w-6xl gap-6 px-4 pb-28 pt-6 sm:px-6 lg:pb-10">
+          <main className="min-w-0 flex-1">{children}</main>
+          {!wide && <RightPanel />}
+        </div>
       </div>
-      <BottomNav />
+      <BottomNav unread={unread} />
     </div>
   )
 }

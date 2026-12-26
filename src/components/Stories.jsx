@@ -92,7 +92,7 @@ export default function Stories() {
           <button key={g.authorUid} onClick={() => setViewer({ ...g, index: 0 })}
             className="flex w-16 shrink-0 flex-col items-center gap-1">
             <span className="rounded-full p-0.5"
-              style={{ background: 'linear-gradient(135deg, #FCA311, #E8920A)' }}>
+              style={{ background: 'linear-gradient(135deg, #2743F0, #FF5A2B)' }}>
               <span className="block rounded-full border-2 border-bg">
                 <Avatar src={g.author?.avatar} alt={g.author?.displayName} size={56} />
               </span>
@@ -107,17 +107,16 @@ export default function Stories() {
         {composing && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center px-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setComposing(false)} />
+            <div className="absolute inset-0 bg-ink/50" onClick={() => setComposing(false)} />
             <motion.div
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
-              className="relative z-10 w-full max-w-md space-y-3 rounded-2xl border border-border p-5 shadow-2xl"
-              style={{ background: 'linear-gradient(135deg, #14213D, #0D1628)' }}
+              className="relative z-10 w-full max-w-md space-y-3 rounded-card border border-border bg-surface p-5 shadow-lift"
             >
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold text-white">Share a story</h2>
-                <button onClick={() => setComposing(false)} className="text-text-muted hover:text-white transition-colors"><X size={18} /></button>
+                <h2 className="font-display text-lg font-bold text-text-primary">Share a story</h2>
+                <button onClick={() => setComposing(false)} className="text-text-muted hover:text-text-primary transition-colors"><X size={18} /></button>
               </div>
               <textarea className="input min-h-[120px] resize-none" maxLength={500}
                 placeholder="What are you building right now?"
@@ -136,7 +135,7 @@ export default function Stories() {
         {current && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center px-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/85" onClick={() => setViewer(null)} />
+            <div className="absolute inset-0 bg-ink/85" onClick={() => setViewer(null)} />
             <motion.div initial={{ scale: 0.96 }} animate={{ scale: 1 }} exit={{ scale: 0.96 }}
               className="relative z-10 flex w-full max-w-sm flex-col">
               <div className="mb-3 flex items-center gap-2">
@@ -150,20 +149,20 @@ export default function Stories() {
 
               <div onClick={advance}
                 className="flex min-h-[320px] cursor-pointer items-center justify-center rounded-card p-6 text-center text-lg font-semibold text-white"
-                style={{ background: 'linear-gradient(135deg, #14213D 0%, #FCA311 100%)' }}>
+                style={{ background: 'linear-gradient(135deg, #161513 0%, #2743F0 100%)' }}>
                 {current.text}
               </div>
 
               <div className="mt-3 flex items-center justify-center gap-2">
                 {REACTIONS.map((r) => (
                   <button key={r} onClick={() => react(r)}
-                    className="grid h-10 w-10 place-items-center rounded-full bg-white/10 text-xl transition-transform hover:scale-110">
+                    className="grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-white/10 text-xl transition-transform hover:scale-110">
                     {r}
                   </button>
                 ))}
               </div>
               {viewer.items.length > 1 && (
-                <p className="mt-2 text-center text-xs text-white/50">{viewer.index + 1} / {viewer.items.length} · tap story for next</p>
+                <p className="mt-2 text-center text-xs text-white/70">{viewer.index + 1} / {viewer.items.length} · tap story for next</p>
               )}
             </motion.div>
           </motion.div>

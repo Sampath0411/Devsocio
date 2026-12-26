@@ -22,6 +22,7 @@ const DEFAULT_ALLOWED = [
   'https://devsocio-8f0c0.web.app',
   'https://devsocio-8f0c0.firebaseapp.com',
   'https://devsocio.vercel.app',
+  'https://devsocio-black.vercel.app',
 ]
 
 function originAllowed(origin) {

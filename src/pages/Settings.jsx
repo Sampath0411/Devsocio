@@ -9,17 +9,17 @@ import {
 
 function Toggle({ Icon, label, desc, on, onChange }) {
   return (
-    <button onClick={onChange}
-      className="flex w-full items-center justify-between gap-3 rounded-input border border-border px-3 py-3 text-left">
+    <button onClick={onChange} role="switch" aria-checked={on} aria-label={label}
+      className="flex w-full items-center justify-between gap-3 rounded-input border border-border bg-surface px-3.5 py-3 text-left transition-colors hover:border-primary/40">
       <span className="flex items-center gap-2.5">
         <Icon size={16} className="text-text-muted" />
         <span>
-          <span className="block text-sm">{label}</span>
+          <span className="block text-sm font-medium">{label}</span>
           {desc && <span className="block text-xs text-text-muted">{desc}</span>}
         </span>
       </span>
-      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? 'bg-success' : 'bg-border'}`}>
-        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+      <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${on ? 'bg-success' : 'bg-surface-3'}`}>
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
       </span>
     </button>
   )

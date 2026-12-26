@@ -35,7 +35,7 @@ export default function Login() {
     setBusy(true)
     try {
       await fn()
-      toast('Welcome back to DevSocio 🚀', { icon: Rocket })
+      toast('Welcome back to DevSocio', { icon: Rocket })
       navigate('/feed')
     } catch (err) {
       toast(authErrorMessage(err), { tone: 'warning' })
@@ -76,6 +76,7 @@ export default function Login() {
             className="input pl-9"
             type="email"
             placeholder="you@dev.com"
+            aria-label="Email"
             required
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -88,6 +89,7 @@ export default function Login() {
             className="input pl-9 pr-10"
             type={showPassword ? 'text' : 'password'}
             placeholder="Password"
+            aria-label="Password"
             required
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -95,7 +97,8 @@ export default function Login() {
           <button
             type="button"
             onClick={() => setShowPassword((v) => !v)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-white transition-colors"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary transition-colors"
           >
             {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
           </button>
@@ -120,7 +123,7 @@ export default function Login() {
         >
           {busy ? (
             <span className="flex items-center gap-2">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-black/30 border-t-black" />
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
               Logging in…
             </span>
           ) : 'Log in'}
@@ -132,8 +135,7 @@ export default function Login() {
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: 'auto' }}
           exit={{ opacity: 0, height: 0 }}
-          className="space-y-2 rounded-card border border-primary/25 p-3"
-          style={{ background: 'rgba(252,163,17,0.05)' }}
+          className="space-y-2 rounded-card border border-primary/25 bg-primary-tint p-3"
         >
           <p className="text-xs text-text-muted">Enter your email and we'll send a reset link.</p>
           <div className="flex gap-2">
@@ -141,6 +143,7 @@ export default function Login() {
               className="input text-sm"
               type="email"
               placeholder="you@dev.com"
+              aria-label="Reset email"
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
             />
@@ -167,52 +170,51 @@ export default function Login() {
   )
 }
 
-// Shared auth shell — full-width layout with side-by-side on desktop
+// Shared auth shell — editorial split layout: brand statement on paper, form on a raised card.
 export function AuthShell({ title, subtitle, children }) {
   return (
-    <div
-      className="relative flex min-h-screen flex-col-reverse md:flex-row"
-      style={{ background: '#000000' }}
-    >
-      {/* Left decorative panel — hidden on mobile */}
-      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid opacity-20" />
-      <div
-        className="pointer-events-none fixed left-1/4 top-1/4 -z-10 hidden h-[500px] w-[500px] -translate-x-1/2 opacity-20 blur-3xl md:block"
-        style={{ background: 'radial-gradient(closest-side, #FCA311, transparent)' }}
-      />
+    <div className="relative flex min-h-screen flex-col-reverse bg-bg md:flex-row">
+      {/* Subtle paper grid */}
+      <div className="pointer-events-none fixed inset-0 -z-10 bg-grid opacity-60 [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_70%)]" />
 
       {/* Brand / left side */}
-      <div className="hidden w-1/2 flex-col items-center justify-center px-16 md:flex">
-        <Link to="/" className="mb-8">
+      <div className="relative hidden w-1/2 flex-col items-center justify-center border-r border-border px-16 md:flex">
+        <div
+          className="pointer-events-none absolute left-1/3 top-1/3 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-60 blur-3xl"
+          style={{ background: 'radial-gradient(closest-side, rgba(39,67,240,0.14), transparent)' }}
+          aria-hidden="true"
+        />
+        <Link to="/" className="mb-8" aria-label="DevSocio home">
           <DevSocioLogo size="xl" />
         </Link>
         <motion.h2
           initial={{ opacity: 0, x: -24 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className="font-display text-4xl font-extrabold leading-tight text-white lg:text-5xl"
+          className="font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-text-primary lg:text-5xl"
         >
-          Where <span style={{ color: '#FCA311' }}>developers</span>
-          <br /> live online.
+          Where <span className="text-primary">developers</span>
+          <br />
+          <span className="ink-underline">live online.</span>
         </motion.h2>
         <motion.p
           initial={{ opacity: 0, x: -24 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
-          className="mt-4 max-w-md text-lg text-text-muted"
+          className="mt-5 max-w-md text-center text-base leading-relaxed text-text-secondary"
         >
           Share your builds. Find collaborators.
           Get AI feedback. Earn credits.
         </motion.p>
         {/* Floating code snippets decoration */}
-        <div className="mt-12 flex flex-wrap gap-x-6 gap-y-3 opacity-30">
+        <div className="mt-12 flex max-w-md flex-wrap justify-center gap-x-5 gap-y-2.5">
           {['const', '=>', 'async', '<Code/>', 'useState()', 'ship()', 'git push', 'PR merged'].map((s, i) => (
             <motion.span
               key={i}
               initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 0.4, y: 0 }}
+              animate={{ opacity: 0.75, y: 0 }}
               transition={{ duration: 0.4, delay: 0.3 + i * 0.07 }}
-              className="font-mono text-sm text-primary"
+              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-text-muted shadow-card"
             >
               {s}
             </motion.span>
@@ -221,7 +223,7 @@ export function AuthShell({ title, subtitle, children }) {
       </div>
 
       {/* Right side — form card */}
-      <div className="flex flex-1 items-center justify-center px-5 py-12 md:px-16 lg:px-24">
+      <div className="flex flex-1 items-center justify-center px-5 py-12 md:px-14 lg:px-24">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -229,22 +231,16 @@ export function AuthShell({ title, subtitle, children }) {
           className="w-full max-w-md space-y-6"
         >
           {/* Mobile logo (md:hidden) */}
-          <Link to="/" className="flex justify-center md:hidden">
+          <Link to="/" className="flex justify-center md:hidden" aria-label="DevSocio home">
             <DevSocioLogo size="lg" />
           </Link>
 
           <div className="text-center">
-            <h1 className="font-display text-2xl font-bold text-white">{title}</h1>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-text-primary">{title}</h1>
             <p className="mt-1.5 text-sm text-text-muted">{subtitle}</p>
           </div>
 
-          <div
-            className="rounded-2xl border border-border p-6 space-y-4 shadow-2xl"
-            style={{
-              background: 'linear-gradient(135deg, rgba(26,43,78,0.8) 0%, rgba(20,33,61,0.95) 100%)',
-              boxShadow: '0 24px 64px -12px rgba(0,0,0,0.8), 0 0 0 1px rgba(252,163,17,0.06)',
-            }}
-          >
+          <div className="rounded-card border border-border bg-surface p-6 space-y-4 shadow-lift">
             {children}
           </div>
         </motion.div>

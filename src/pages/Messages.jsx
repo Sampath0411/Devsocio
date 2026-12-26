@@ -25,8 +25,7 @@ import {
 // Typing indicator (three animated dots)
 function TypingDots() {
   return (
-    <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-border px-3.5 py-2.5"
-      style={{ background: '#14213D' }}>
+    <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-border bg-surface-2 px-3.5 py-2.5">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
@@ -69,7 +68,7 @@ function MessageBubble({ msg, mine }) {
         {msg.createdAt && (
           <span
             className={`mt-1 block text-[10px] ${
-              mine ? 'text-black/50' : 'text-text-muted'
+              mine ? 'text-white/75' : 'text-text-muted'
             }`}
           >
             {timeAgo(msg.createdAt)}
@@ -111,7 +110,7 @@ function ConvoItem({ convo, active, party, unread, onClick }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between">
-          <p className={`truncate text-sm font-semibold ${hasUnread ? 'text-white' : 'text-text-secondary'}`}>
+          <p className={`truncate text-sm font-semibold ${hasUnread ? 'text-text-primary' : 'text-text-secondary'}`}>
             {p?.displayName || 'Developer'}
           </p>
           {(convo.time || convo.updatedAt) && (
@@ -128,7 +127,7 @@ function ConvoItem({ convo, active, party, unread, onClick }) {
             {convo.last || 'New conversation'}
           </p>
           {hasUnread && (
-            <span className="ml-2 shrink-0 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-black">
+            <span className="ml-2 shrink-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
               {unread > 9 ? '9+' : '•'}
             </span>
           )}
@@ -313,20 +312,16 @@ export default function Messages() {
   const noConvos = convos.length === 0 && !active
 
   return (
-    <div
-      className="fixed inset-x-0 top-16 bottom-14 flex overflow-hidden border-t border-border md:bottom-0"
-      style={{ background: '#000000' }}
-    >
+    <div className="fixed inset-x-0 top-16 bottom-14 flex overflow-hidden border-t border-border bg-bg md:bottom-0 lg:left-sidebar">
       {/* ── Conversation List ── */}
       <div
-        className={`w-full shrink-0 flex flex-col overflow-hidden border-r border-border md:w-72 md:max-w-xs ${
+        className={`w-full shrink-0 flex flex-col overflow-hidden border-r border-border bg-surface md:w-72 md:max-w-xs ${
           active ? 'hidden md:flex' : 'flex'
         }`}
-        style={{ background: '#0D1628' }}
       >
         {/* Header */}
         <div className="border-b border-border px-4 py-4 shrink-0">
-          <h1 className="font-display text-lg font-bold text-white">Messages</h1>
+          <h1 className="font-display text-lg font-bold text-text-primary">Messages</h1>
           {/* Search */}
           <div className="relative mt-3">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
@@ -348,7 +343,7 @@ export default function Messages() {
               </div>
               <p className="text-sm font-semibold text-text-secondary">No conversations yet</p>
               <p className="mt-1 text-xs text-text-muted">
-                Open a developer's profile and tap <b className="text-white">Message</b> to start one.
+                Open a developer's profile and tap <b className="text-text-primary">Message</b> to start one.
               </p>
             </div>
           )}
@@ -373,9 +368,9 @@ export default function Messages() {
       {/* ── Thread Panel ── */}
       <div className={`flex-1 flex-col ${active ? 'flex' : 'hidden md:flex'}`}>
         {!active ? (
-          <div className="hidden flex-1 items-center justify-center md:flex" style={{ background: '#000000' }}>
+          <div className="hidden flex-1 items-center justify-center md:flex">
             <div className="text-center">
-              <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-surface text-text-muted">
+              <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-card border border-border bg-surface text-text-muted">
                 <Mail size={28} />
               </div>
               <p className="font-semibold text-text-secondary">Select a conversation</p>
@@ -388,12 +383,11 @@ export default function Messages() {
             <>
               {/* Thread header */}
               <div
-                className="flex items-center gap-3 border-b border-border px-4 py-3 shrink-0"
-                style={{ background: 'rgba(13,22,40,0.95)', backdropFilter: 'blur(8px)' }}
+                className="flex items-center gap-3 border-b border-border bg-surface px-4 py-3 shrink-0"
               >
                 <button
                   onClick={backToList}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-white transition-all md:hidden"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text-primary transition-all md:hidden"
                   aria-label="Back"
                 >
                   <ChevronLeft size={20} />
@@ -405,12 +399,12 @@ export default function Messages() {
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 font-bold text-white text-sm">
+                  <p className="flex items-center gap-1.5 font-bold text-text-primary text-sm">
                     {p?.displayName}
                     {p?.verified && <VerifiedTick size={14} />}
                   </p>
                   {otherTyping ? (
-                    <p className="text-xs font-medium" style={{ color: '#FCA311' }}>typing…</p>
+                    <p className="text-xs font-medium text-primary">typing…</p>
                   ) : isOnline(p) ? (
                     <p className="flex items-center gap-1 text-xs text-success">
                       <Circle size={6} fill="currentColor" strokeWidth={0} /> online
@@ -422,17 +416,13 @@ export default function Messages() {
               </div>
 
               {/* Messages */}
-              <div
-                className="flex-1 overflow-y-auto p-4"
-                style={{ background: '#000000' }}
-              >
+              <div className="flex-1 overflow-y-auto p-4">
                 {/* Collab request card */}
                 {active.isCollab && (
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="mb-4 rounded-2xl border border-primary/30 p-4 text-center"
-                    style={{ background: 'rgba(252,163,17,0.05)' }}
+                    className="mb-4 rounded-card border border-primary/30 bg-primary-tint/60 p-4 text-center"
                   >
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                       <Handshake size={12} /> Collab Request
@@ -504,8 +494,7 @@ export default function Messages() {
 
               {/* Message input */}
               <div
-                className="flex items-end gap-2 border-t border-border p-3 shrink-0"
-                style={{ background: 'rgba(13,22,40,0.95)' }}
+                className="flex items-end gap-2 border-t border-border bg-surface p-3 shrink-0"
               >
                 <textarea
                   ref={textareaRef}
@@ -535,8 +524,7 @@ export default function Messages() {
               </div>
 
               {/* Keyboard hint */}
-              <div className="px-3 pb-1.5 text-[10px] text-text-muted text-right shrink-0"
-                style={{ background: 'rgba(13,22,40,0.95)' }}>
+              <div className="border-t border-border bg-surface px-3 pb-1.5 pt-1 text-[10px] text-text-muted text-right shrink-0">
                 Enter to send · Shift+Enter for new line
               </div>
             </>

@@ -6,7 +6,7 @@ import { Home, Compass, Lightbulb, Coins, X, ArrowRight, Check, Zap } from './ic
 // Confetti particle component
 function Confetti({ active }) {
   if (!active) return null
-  const colors = ['#FCA311', '#E5E5E5', '#14213D', '#FDB340', '#FFFFFF']
+  const colors = ['#2743F0', '#FF5A2B', '#161513', '#4E66F7', '#E9E4DA']
   const particles = Array.from({ length: 24 }, (_, i) => ({
     id: i,
     color: colors[i % colors.length],
@@ -38,7 +38,7 @@ function Confetti({ active }) {
 const STEPS = [
   {
     Icon: Home,
-    color: '#FCA311',
+    color: '#2743F0',
     title: 'Your Feed',
     desc: 'See posts from devs you follow. Share code, projects, ideas, and memes. Your dev life — all in one place.',
     hint: '📡 Real-time updates, no refresh needed',
@@ -46,7 +46,7 @@ const STEPS = [
   },
   {
     Icon: Compass,
-    color: '#60A5FA',
+    color: '#0F766E',
     title: 'Explore & Discover',
     desc: 'Find developers by tech stack, collab status, or trending topics — and discover posts by tag.',
     hint: '🔍 Filter by React, Python, Go and 15+ stacks',
@@ -54,7 +54,7 @@ const STEPS = [
   },
   {
     Icon: Lightbulb,
-    color: '#A78BFA',
+    color: '#6D28D9',
     title: 'Ideas Board',
     desc: 'Drop a startup idea. Get an AI market score out of 10. Find a technical co-founder from the community.',
     hint: '🤖 AI analyzes market fit, strengths, and competitors',
@@ -62,7 +62,7 @@ const STEPS = [
   },
   {
     Icon: Coins,
-    color: '#FCA311',
+    color: '#B45309',
     title: 'Earn Credits',
     desc: 'Get rewarded for posting, getting likes, daily logins, and referring friends. Spend credits on perks.',
     hint: '🎁 You start with 100 free credits!',
@@ -91,10 +91,7 @@ export default function OnboardingTour({ onDone }) {
   const skip = () => onDone()
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(12px)' }}
-    >
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/60 p-4">
       <AnimatePresence mode="wait">
         <motion.div
           key={step}
@@ -102,12 +99,8 @@ export default function OnboardingTour({ onDone }) {
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.95, y: -10 }}
           transition={{ type: 'spring', stiffness: 350, damping: 30 }}
-          className="relative w-full max-w-md overflow-hidden rounded-2xl border border-border p-6 shadow-2xl"
-          style={{
-            background: 'linear-gradient(135deg, #14213D 0%, #0D1628 100%)',
-            boxShadow: `0 32px 64px -16px rgba(0,0,0,0.9), 0 0 40px -16px ${current.color}40`,
-            borderColor: `${current.color}25`,
-          }}
+          className="relative w-full max-w-md overflow-hidden rounded-card border bg-surface p-6 shadow-lift"
+          style={{ borderColor: `${current.color}40` }}
         >
           {/* Confetti */}
           <Confetti active={showConfetti} />
@@ -115,7 +108,7 @@ export default function OnboardingTour({ onDone }) {
           {/* Close button */}
           <button
             onClick={skip}
-            className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full border border-border text-text-muted hover:border-white/30 hover:text-white transition-all"
+            className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full border border-border text-text-muted hover:border-primary/40 hover:text-text-primary transition-all"
             aria-label="Skip onboarding"
           >
             <X size={14} />
@@ -128,7 +121,7 @@ export default function OnboardingTour({ onDone }) {
                 key={i}
                 animate={{
                   width: i === step ? 24 : 8,
-                  background: i <= step ? current.color : '#1E2F4A',
+                  background: i <= step ? current.color : '#E9E4DA',
                 }}
                 transition={{ type: 'spring', stiffness: 300 }}
                 className="h-1.5 rounded-full"
@@ -159,14 +152,13 @@ export default function OnboardingTour({ onDone }) {
             style={{
               background: `${current.color}15`,
               border: `1px solid ${current.color}30`,
-              boxShadow: `0 0 24px -8px ${current.color}50`,
             }}
           >
             <current.Icon size={30} style={{ color: current.color }} />
           </motion.div>
 
           {/* Title */}
-          <h2 className="font-display text-2xl font-extrabold text-white">{current.title}</h2>
+          <h2 className="font-display text-2xl font-extrabold text-text-primary">{current.title}</h2>
 
           {/* Description */}
           <p className="mt-2 text-sm leading-relaxed text-text-muted">{current.desc}</p>
@@ -208,7 +200,7 @@ export default function OnboardingTour({ onDone }) {
           <div className="mt-6 flex items-center justify-between">
             <button
               onClick={skip}
-              className="text-xs text-text-muted hover:text-white transition-colors"
+              className="text-xs text-text-muted hover:text-text-primary transition-colors"
             >
               Skip tour
             </button>
@@ -216,7 +208,7 @@ export default function OnboardingTour({ onDone }) {
               whileHover={{ scale: 1.04 }}
               whileTap={{ scale: 0.97 }}
               onClick={next}
-              className="flex items-center gap-2 rounded-btn px-5 py-2.5 text-sm font-bold text-black shadow-glow-sm"
+              className="flex items-center gap-2 rounded-btn px-5 py-2.5 text-sm font-bold text-white shadow-glow-sm"
               style={{ background: current.color }}
             >
               {isLast ? (

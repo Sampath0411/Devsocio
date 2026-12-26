@@ -1,19 +1,20 @@
-// DevSocio Logo — DS geometric hexagon monogram + wordmark
+// DevSocio Logo — cobalt tile with a code-bracket glyph + "DevSocio" wordmark.
 // Usage:
-//   <DevSocioLogo />                   — full logo (icon + text)
-//   <DevSocioLogo iconOnly />          — hexagon icon only
+//   <DevSocioLogo />                   — full logo (icon + text), ink wordmark
+//   <DevSocioLogo iconOnly />          — tile icon only
 //   <DevSocioLogo size="sm|md|lg|xl" />
-//   <DevSocioLogo dark />              — on light backgrounds
+//   <DevSocioLogo dark />              — paper wordmark for dark/colored backgrounds
 
 export default function DevSocioLogo({ iconOnly = false, size = 'md', dark = false, className = '' }) {
   const sizes = {
-    sm: { icon: 28, text: 16, gap: 6 },
-    md: { icon: 36, text: 20, gap: 8 },
-    lg: { icon: 46, text: 26, gap: 10 },
-    xl: { icon: 64, text: 36, gap: 14 },
+    sm: { icon: 28, text: 17, gap: 7 },
+    md: { icon: 32, text: 20, gap: 8 },
+    lg: { icon: 42, text: 26, gap: 10 },
+    xl: { icon: 56, text: 36, gap: 12 },
   }
   const s = sizes[size] || sizes.md
-  const textColor = dark ? '#14213D' : '#FFFFFF'
+  const textColor = dark ? '#F7F5F0' : '#161513'
+  const socioColor = dark ? '#FF8A66' : '#2743F0'
 
   return (
     <div
@@ -22,7 +23,7 @@ export default function DevSocioLogo({ iconOnly = false, size = 'md', dark = fal
       role="img"
       aria-label="DevSocio"
     >
-      {/* Hexagon Icon */}
+      {/* Tile mark */}
       <svg
         width={s.icon}
         height={s.icon}
@@ -30,31 +31,34 @@ export default function DevSocioLogo({ iconOnly = false, size = 'md', dark = fal
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         style={{ flexShrink: 0 }}
+        aria-hidden="true"
       >
-        {/* Hexagon background */}
+        <rect width="40" height="40" rx="11" fill="#2743F0" />
+        {/* subtle warm corner accent */}
+        <circle cx="33" cy="7" r="9" fill="#FF5A2B" opacity="0.9" />
+        <circle cx="33" cy="7" r="4" fill="#2743F0" opacity="0.55" />
+        {/* code brackets */}
         <path
-          d="M20 2L36.5 11.5V28.5L20 38L3.5 28.5V11.5L20 2Z"
-          fill="#FCA311"
-        />
-        {/* Inner dark hexagon (depth) */}
-        <path
-          d="M20 6L33 13.5V26.5L20 34L7 26.5V13.5L20 6Z"
-          fill="#14213D"
-        />
-        {/* DS monogram */}
-        {/* D letter */}
-        <path
-          d="M10.5 14H15C16.8 14 18.3 15.5 18.3 17.5V22.5C18.3 24.5 16.8 26 15 26H10.5V14Z"
-          fill="#FCA311"
+          d="M15.2 12.8 9 20l6.2 7.2"
+          stroke="#F7F5F0"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
         <path
-          d="M12.5 16V24H14.5C15.6 24 16.3 23.2 16.3 22V18C16.3 16.8 15.6 16 14.5 16H12.5Z"
-          fill="#14213D"
+          d="M24.8 12.8 31 20l-6.2 7.2"
+          stroke="#F7F5F0"
+          strokeWidth="2.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        {/* S letter */}
+        {/* slash */}
         <path
-          d="M20.5 14H27.5V16.5H22.5V19H26.5V21.5H22.5V23.5H27.5V26H20.5V14Z"
-          fill="#FCA311"
+          d="M21.6 13.5 18.4 26.5"
+          stroke="#F7F5F0"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          opacity="0.65"
         />
       </svg>
 
@@ -63,14 +67,14 @@ export default function DevSocioLogo({ iconOnly = false, size = 'md', dark = fal
         <span
           style={{
             fontSize: s.text,
-            fontFamily: '"Space Grotesk", sans-serif',
+            fontFamily: '"Bricolage Grotesque", Inter, sans-serif',
             fontWeight: 800,
-            letterSpacing: '-0.03em',
+            letterSpacing: '-0.035em',
             lineHeight: 1,
             color: textColor,
           }}
         >
-          Dev<span style={{ color: '#FCA311' }}>Socio</span>
+          Dev<span style={{ color: socioColor }}>Socio</span>
         </span>
       )}
     </div>

@@ -157,7 +157,7 @@ export default function Profile() {
   const links = profile.links || {}
 
       const coverBg = cssImageUrl(profile.coverUrl)
-      const gradient = safeGradient(profile.banner) || 'linear-gradient(135deg, #14213D 0%, #1A2B4E 50%, #0D1628 100%)'
+      const gradient = safeGradient(profile.banner) || 'linear-gradient(135deg, #2743F0 0%, #1C33C7 55%, #161513 100%)'
       return (
     <div className="mx-auto w-full max-w-2xl">
       <div
@@ -367,14 +367,13 @@ function FollowsModal({ open, onClose, type, list, loading, following, toggleFol
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
       <div
-        className="relative z-10 w-full max-w-md flex flex-col max-h-[70vh] overflow-hidden rounded-2xl border border-border shadow-2xl"
-        style={{ background: 'linear-gradient(135deg, #14213D, #0D1628)' }}
+        className="relative z-10 w-full max-w-md flex flex-col max-h-[70vh] overflow-hidden rounded-card border border-border bg-surface shadow-lift"
       >
         <div className="flex items-center justify-between border-b border-border px-4 py-3.5">
-          <h3 className="font-display text-base font-bold text-white">{type}</h3>
-          <button onClick={onClose} className="text-text-muted hover:text-white transition-colors">
+          <h3 className="font-display text-base font-bold text-text-primary">{type}</h3>
+          <button onClick={onClose} className="text-text-muted hover:text-text-primary transition-colors">
             <X size={18} />
           </button>
         </div>
@@ -402,7 +401,7 @@ function FollowsModal({ open, onClose, type, list, loading, following, toggleFol
                     <Link
                       to={`/profile/${u.username}`}
                       onClick={onClose}
-                      className="block truncate text-sm font-bold text-white hover:text-primary transition-colors"
+                      className="block truncate text-sm font-bold text-text-primary hover:text-primary transition-colors"
                     >
                       {u.displayName || 'Unknown user'}
                     </Link>

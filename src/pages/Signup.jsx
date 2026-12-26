@@ -83,8 +83,8 @@ export default function Signup() {
   return (
     <AuthShell title="Join DevSocio" subtitle="Create your developer profile in seconds">
       {ref && (
-        <div className="flex items-center gap-2 rounded-input border border-success/40 px-3 py-2 text-xs text-success"
-          style={{ background: 'rgba(34,197,94,0.07)' }}>
+        <div className="flex items-center gap-2 rounded-input border border-success/30 bg-success-tint px-3 py-2 text-xs text-success"
+          >
           <Gift size={14} /> Referral <b>{ref}</b> applied — you both get +150 credits!
         </div>
       )}
@@ -119,7 +119,7 @@ export default function Signup() {
                 className={`rounded-input border px-2 py-2 text-xs font-bold transition-all ${
                   form.devLevel === l
                     ? 'border-primary bg-primary/15 text-primary shadow-glow-sm'
-                    : 'border-border text-text-muted hover:border-primary/40 hover:text-white'
+                    : 'border-border text-text-muted hover:border-primary/40 hover:text-text-primary'
                 }`}>
                 {l}
               </button>

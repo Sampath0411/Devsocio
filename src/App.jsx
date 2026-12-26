@@ -57,7 +57,7 @@ class ErrorBoundary extends Component {
       return (
         <div className="grid min-h-screen place-items-center bg-bg p-6 text-center">
           <div className="max-w-sm space-y-3">
-            <h1 className="font-display text-xl font-bold text-white">Something went wrong</h1>
+            <h1 className="font-display text-xl font-bold text-text-primary">Something went wrong</h1>
             <p className="text-sm text-text-muted">The error was logged. Try reloading.</p>
             <button className="btn-primary" onClick={() => window.location.reload()}>Reload</button>
           </div>
@@ -102,7 +102,7 @@ function LoginGate() {
     return (
       <div className="grid min-h-screen place-items-center bg-bg p-6 text-center">
         <div className="max-w-sm space-y-4">
-          <h1 className="font-display text-xl font-bold text-white">Firebase not configured</h1>
+          <h1 className="font-display text-xl font-bold text-text-primary">Firebase not configured</h1>
           <p className="text-sm text-text-muted">
             Set <code className="text-primary">VITE_FIREBASE_*</code> env vars in Vercel to enable authentication.
           </p>
@@ -121,7 +121,7 @@ function SignupGate() {
     return (
       <div className="grid min-h-screen place-items-center bg-bg p-6 text-center">
         <div className="max-w-sm space-y-4">
-          <h1 className="font-display text-xl font-bold text-white">Firebase not configured</h1>
+          <h1 className="font-display text-xl font-bold text-text-primary">Firebase not configured</h1>
           <p className="text-sm text-text-muted">
             Set <code className="text-primary">VITE_FIREBASE_*</code> env vars in Vercel to enable authentication.
           </p>
@@ -270,7 +270,7 @@ export default function App() {
             uid: u.uid,
             username: ((u.email || u.uid).split('@')[0] || 'dev').slice(0, 24),
             displayName: u.displayName || 'Developer',
-            avatar: u.photoURL || `https://api.dicebear.com/7.x/pixel-art/svg?seed=${u.uid}&backgroundColor=007991`,
+            avatar: u.photoURL || `https://api.dicebear.com/7.x/pixel-art/svg?seed=${u.uid}&backgroundColor=E9E4DA`,
             devLevel: 'Builder', techStack: ['React'], credits: 0, links: {}, projects: [],
             onboardingDone: true, verified: false, founder: false, banned: false,
           })

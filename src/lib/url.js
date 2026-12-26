@@ -35,7 +35,7 @@ export function cssImageUrl(raw) {
   try {
     const u = new URL(v)
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return ''
-    const safe = u.href.replace(/["\\()\s]/g, (c) => encodeURIComponent(c))
+    const safe = u.href.replace(/["\\()\s]/g, (c) => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)))
     return `url("${safe}")`
   } catch {
     return ''
@@ -55,6 +55,8 @@ export function normalizeHttpUrl(raw) {
   if (typeof raw !== 'string') return null
   let v = raw.trim()
   if (!v) return null
+  // Reject whitespace and CSS/HTML delimiter characters outright (e.g. `url(...)` payloads).
+  if (/[\s()"'\\<>]/.test(v)) return null
   if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = `https://${v}`
   try {
     const u = new URL(v)

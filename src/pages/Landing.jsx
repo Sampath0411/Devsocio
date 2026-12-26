@@ -1,28 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { motion, useInView, useMotionValue, useSpring } from 'framer-motion'
+import { motion, useInView } from 'framer-motion'
 import { POST_TYPES } from '../data/mock'
 import { TYPE_META } from '../components/postTypes'
 import DevSocioLogo from '../components/Logo'
 import {
   Code2, Bot, Coins, Lightbulb, Rocket,
   Shield, ArrowRight, Check, Heart, Handshake,
-  GithubMark, Zap, Star, Users, Download, Loader2, ExternalLink,
+  GithubMark, Zap, Star, Users, Download, Loader2, ExternalLink, Sparkles, MessageCircle,
 } from '../components/icons'
 
 // Animation helpers
 const fadeUp = (delay = 0) => ({
-  initial: { opacity: 0, y: 28 },
+  initial: { opacity: 0, y: 24 },
   whileInView: { opacity: 1, y: 0 },
   viewport: { once: true },
-  transition: { duration: 0.55, delay, ease: [0.25, 0.46, 0.45, 0.94] },
-})
-
-const fadeIn = (delay = 0) => ({
-  initial: { opacity: 0 },
-  whileInView: { opacity: 1 },
-  viewport: { once: true },
-  transition: { duration: 0.5, delay },
+  transition: { duration: 0.5, delay, ease: [0.25, 0.46, 0.45, 0.94] },
 })
 
 // Animated counter hook
@@ -46,119 +39,31 @@ function useCounter(end, duration = 2) {
   return { count, ref }
 }
 
-// Floating code particles — denser, with cursor-aware parallax
-function FloatingParticles() {
-  const snippets = [
-    'const', '=>', '{}', '[]', 'async', 'return', '<>', '&&',
-    'useState', 'import', 'export', 'await', 'fetch', 'npm i',
-    'git push', 'PR', 'CI/CD', 'docker', 'API', '404', '200',
-    'class', 'fn', 'let', 'var', 'if', 'else', 'try', 'catch',
-  ]
-  return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {snippets.map((s, i) => (
-        <motion.span
-          key={i}
-          className="absolute font-mono text-xs text-primary/20 select-none"
-          style={{
-            left: `${5 + (i * 4.2) % 90}%`,
-            top: `${3 + (i * 5.7) % 92}%`,
-          }}
-          animate={{
-            y: [0, -20 - (i % 3) * 8, 0],
-            opacity: [0.08, 0.35, 0.08],
-          }}
-          transition={{
-            duration: 3.5 + (i % 5) * 0.6,
-            repeat: Infinity,
-            delay: i * 0.35,
-            ease: 'easeInOut',
-          }}
-        >
-          {s}
-        </motion.span>
-      ))}
-    </div>
-  )
-}
-
-// Animated background blobs that drift and pulse
+// Soft paper backdrop: hairline grid + a restrained cobalt wash.
 function HeroBackground() {
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {/* Grid */}
-      <div className="absolute inset-0 bg-grid opacity-30" />
-
-      {/* Orange radial glow */}
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      <div className="absolute inset-0 bg-grid opacity-70 [mask-image:radial-gradient(ellipse_at_top,black,transparent_72%)]" />
       <div
-        className="absolute left-1/2 top-0 h-[600px] w-[900px] -translate-x-1/2 opacity-20"
-        style={{ background: 'radial-gradient(ellipse, #FCA311 0%, transparent 70%)' }}
+        className="absolute left-1/2 top-0 h-[520px] w-[900px] max-w-[140vw] -translate-x-1/2 opacity-70"
+        style={{ background: 'radial-gradient(ellipse, rgba(39,67,240,0.12) 0%, transparent 68%)' }}
       />
-
-      {/* Drifting blobs */}
-      <motion.div
-        className="absolute rounded-full opacity-15 blur-3xl"
-        style={{ background: '#FCA311', width: 400, height: 400, left: '10%', top: '20%' }}
-        animate={{ x: [0, 60, 0], y: [0, -40, 0], scale: [1, 1.15, 1] }}
-        transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+      <div
+        className="absolute -right-24 top-24 h-72 w-72 rounded-full opacity-50"
+        style={{ background: 'radial-gradient(closest-side, rgba(255,90,43,0.14), transparent)' }}
       />
-      <motion.div
-        className="absolute rounded-full opacity-10 blur-3xl"
-        style={{ background: '#60A5FA', width: 350, height: 350, right: '5%', top: '40%' }}
-        animate={{ x: [0, -50, 0], y: [0, 30, 0], scale: [1, 1.2, 1] }}
-        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut', delay: 2 }}
-      />
-      <motion.div
-        className="absolute rounded-full opacity-10 blur-3xl"
-        style={{ background: '#A78BFA', width: 300, height: 300, left: '50%', bottom: '10%' }}
-        animate={{ x: [0, 40, 0], y: [0, -50, 0], scale: [1, 1.1, 1] }}
-        transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
-      />
+      <span className="absolute left-[6%] top-[14%] hidden font-mono text-xs text-primary/30 select-none lg:block">const</span>
+      <span className="absolute right-[8%] top-[10%] hidden font-mono text-xs text-accent/40 select-none lg:block">npm i</span>
+      <span className="absolute bottom-[16%] left-[10%] hidden font-mono text-xs text-text-muted/50 select-none lg:block">git push</span>
+      <span className="absolute bottom-[22%] right-[12%] hidden font-mono text-xs text-primary/30 select-none lg:block">=&gt;</span>
     </div>
-  )
-}
-
-// A single letter that lifts — stays visible, springs up + gold on hover
-function Letter({ children }) {
-  return (
-    <motion.span
-      className="inline-block"
-      style={{ color: 'inherit' }}
-      whileHover={{
-        y: -8,
-        scale: 1.1,
-        color: '#FCA311',
-        transition: { type: 'spring', stiffness: 500, damping: 18 },
-      }}
-    >
-      {children === ' ' ? ' ' : children}
-    </motion.span>
-  )
-}
-
-// Headline where each word lifts as a unit on hover (feels more natural than per-letter)
-function AnimatedHeadline({ text }) {
-  const words = text.split(' ')
-  return (
-    <span>
-      {words.map((word, i) => (
-        <span key={i} className="inline-block whitespace-nowrap mr-[0.3em]">
-          {word.split('').map((ch, j) => (
-            <Letter key={j}>
-              {ch}
-            </Letter>
-          ))}
-        </span>
-      ))}
-    </span>
   )
 }
 
 // APK download button with 3-second countdown
 function DownloadApkButton({ className = '' }) {
-  const [countdown, setCountdown] = useState(null) // null | 3 | 2 | 1 | 'done'
+  const [countdown, setCountdown] = useState(null) // null | 3 | 2 | 1
   const APK_URL = 'https://github.com/Sampath0411/Devsocio/releases/download/Devsocio/Devsocio.apk'
-  const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.devsocio.app'
 
   const handleDownload = () => {
     if (countdown !== null) return // already running
@@ -180,10 +85,10 @@ function DownloadApkButton({ className = '' }) {
   return (
     <motion.button
       onClick={handleDownload}
-      whileHover={countdown === null ? { scale: 1.05 } : {}}
-      whileTap={countdown === null ? { scale: 0.95 } : {}}
+      whileHover={countdown === null ? { scale: 1.02 } : {}}
+      whileTap={countdown === null ? { scale: 0.98 } : {}}
       disabled={countdown !== null}
-      className={`btn inline-flex items-center gap-2 rounded-btn border-2 border-success/50 bg-success/10 px-6 py-2.5 text-sm font-bold text-success transition-all hover:bg-success/20 disabled:opacity-80 disabled:cursor-wait ${className}`}
+      className={`btn inline-flex items-center gap-2 rounded-btn border border-success/35 bg-success-tint px-6 py-2.5 text-sm font-bold text-success transition-all hover:border-success/60 disabled:opacity-80 disabled:cursor-wait ${className}`}
     >
       {countdown === null ? (
         <>
@@ -219,44 +124,36 @@ function DownloadPopup({ open, onClose }) {
   return (
     <motion.div
       ref={ref}
-      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+      role="dialog"
+      aria-label="Download the DevSocio app"
+      initial={{ opacity: 0, y: 8, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+      exit={{ opacity: 0, y: 8, scale: 0.96 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="absolute right-0 top-full z-50 mt-2 w-72 sm:w-80 rounded-card border border-border/60 p-5 shadow-2xl"
-      style={{
-        background: 'linear-gradient(135deg, rgba(26,43,78,0.97) 0%, rgba(20,33,61,0.98) 100%)',
-        backdropFilter: 'blur(16px)',
-      }}
+      className="absolute right-0 top-full z-50 mt-2 w-72 sm:w-80 rounded-card border border-border bg-surface p-5 shadow-lift"
     >
       {/* Close */}
       <button
         onClick={onClose}
-        className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full text-text-muted hover:bg-white/10 hover:text-white transition-colors"
+        className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full text-text-muted hover:bg-surface-2 hover:text-text-primary transition-colors"
         aria-label="Close"
       >
-        <span className="text-sm leading-none">×</span>
+        <span className="text-base leading-none">×</span>
       </button>
 
       {/* Header */}
       <div className="flex items-center gap-3 mb-3">
-        <div
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-          style={{
-            background: 'linear-gradient(135deg, #FCA311, #E8920A)',
-            boxShadow: '0 0 20px -4px rgba(252,163,17,0.5)',
-          }}
-        >
-          <Download size={18} className="text-black" />
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-white">
+          <Download size={18} />
         </div>
         <div>
-          <p className="font-display text-sm font-bold text-white">DevSocio App</p>
+          <p className="font-display text-sm font-bold text-text-primary">DevSocio App</p>
           <p className="text-xs text-text-muted">Android APK</p>
         </div>
       </div>
 
       {/* Info */}
-      <div className="space-y-1.5 text-xs text-text-muted">
+      <div className="space-y-1.5 text-xs text-text-secondary">
         <p className="flex items-center gap-1.5">
           <span className="text-success">✓</span> Latest stable release
         </p>
@@ -281,9 +178,9 @@ function DownloadPopup({ open, onClose }) {
         href="https://play.google.com/store/apps/details?id=com.devsocio.app"
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-btn border border-border/60 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition-all hover:bg-white/10 hover:border-primary/40"
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-btn border border-border bg-bg px-4 py-2.5 text-sm font-semibold text-text-primary transition-all hover:border-primary/40 hover:bg-surface-2"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M3.609 1.814L13.792 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734a1 1 0 0 1 .609-.92zm10.89 10.893l2.302 2.302-10.937 6.333 8.635-8.635zm3.199-3.198l2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491zM5.864 2.658L16.8 8.99l-2.302 2.302-8.634-8.634z" />
         </svg>
         Get it on Google Play
@@ -291,7 +188,7 @@ function DownloadPopup({ open, onClose }) {
       </a>
 
       <p className="mt-2 text-center text-xs text-text-muted">
-        ·15 MB · Requires Android 8+
+        ~15 MB · Requires Android 8+
       </p>
     </motion.div>
   )
@@ -302,11 +199,75 @@ function StatCard({ value, suffix = '', label, delay }) {
   const numeric = parseInt(value.replace(/[^0-9]/g, ''))
   const { count, ref } = useCounter(numeric)
   return (
-    <motion.div {...fadeUp(delay)} ref={ref} className="card text-center group hover:border-primary/30 transition-all">
-      <p className="font-display text-3xl font-extrabold text-primary sm:text-4xl">
-        {count.toLocaleString()}{suffix}
+    <motion.div {...fadeUp(delay)} ref={ref} className="px-2 py-4 text-center sm:text-left">
+      <p className="font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+        {count.toLocaleString()}<span className="text-primary">{suffix}</span>
       </p>
       <p className="mt-1 text-xs font-medium text-text-muted">{label}</p>
+    </motion.div>
+  )
+}
+
+// Decorative product preview in the hero — a sample post card (static, not interactive).
+function HeroPreview() {
+  const avatar = 'https://api.dicebear.com/7.x/pixel-art/svg?seed=mayabuilds&backgroundColor=EDF0FE'
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 28 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: 0.18, ease: [0.25, 0.46, 0.45, 0.94] }}
+      className="relative mx-auto w-full max-w-md"
+      aria-hidden="true"
+    >
+      <div className="absolute -inset-3 -z-10 rounded-[28px] bg-primary/[0.07]" />
+      <div className="post-card space-y-3 !shadow-lift">
+        <div className="flex items-center gap-3">
+          <img src={avatar} alt="" width={40} height={40} className="h-10 w-10 rounded-full bg-surface-2 object-cover" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-text-primary">Maya Chen</p>
+            <p className="truncate text-xs text-text-muted">@mayabuilds · 2h</p>
+          </div>
+          <span className="pill border border-primary/25 bg-primary-tint text-primary">
+            <Code2 size={12} /> Code Snippet
+          </span>
+        </div>
+
+        <p className="text-sm leading-relaxed text-text-secondary">
+          Shipped optimistic likes with Firestore today — 40 lines, zero jank.
+        </p>
+
+        <pre className="overflow-x-auto rounded-input bg-ink p-3.5 font-mono text-[12px] leading-relaxed text-paper">
+          <code>{`const toggleLike = async (id) => {
+  setLiked((s) => ({ ...s, [id]: !s[id] }))
+  await updateDoc(doc(db, 'posts', id), { likes: inc(1) })
+}`}</code>
+        </pre>
+
+        <div className="rounded-input border border-primary/20 bg-primary-tint/60 p-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+            <Sparkles size={12} /> AI Analysis
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+            Clean optimistic update; consider rolling back the local state in a catch block.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-4 border-t border-border pt-2.5 text-xs font-medium text-text-muted">
+          <span className="flex items-center gap-1.5 text-accent"><Heart size={15} fill="currentColor" /> 128</span>
+          <span className="flex items-center gap-1.5"><MessageCircle size={15} /> 24</span>
+          <span className="ml-auto pill border border-success/30 bg-success-tint text-success">+10 credits</span>
+        </div>
+      </div>
+
+      {/* Floating chips */}
+      <div className="absolute -right-3 -top-4 hidden rounded-card border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-primary shadow-card sm:flex sm:items-center sm:gap-1.5">
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-accent-tint text-accent-dark"><Coins size={13} /></span>
+        Earn while you build
+      </div>
+      <div className="absolute -bottom-5 -left-3 hidden rounded-card border border-border bg-surface px-3 py-2 text-xs font-semibold text-text-primary shadow-card sm:flex sm:items-center sm:gap-1.5">
+        <span className="grid h-6 w-6 place-items-center rounded-full bg-primary-tint text-primary"><Handshake size={13} /></span>
+        Collab request accepted
+      </div>
     </motion.div>
   )
 }
@@ -316,37 +277,45 @@ const FEATURES = [
     icon: Code2,
     title: 'Code-First Feed',
     desc: 'Share code snippets with syntax highlighting, project demos, technical opinions, and dev memes — all in a feed designed for how developers actually communicate.',
-    color: '#FCA311',
+    color: '#2743F0',
+    span: 'lg:col-span-4',
+    large: true,
   },
   {
     icon: Bot,
     title: 'AI-Powered Feedback',
     desc: 'Every post gets instant AI analysis: code quality scores, readability metrics, market viability for startup ideas, and constructive suggestions.',
-    color: '#60A5FA',
+    color: '#6D28D9',
+    span: 'lg:col-span-2',
   },
   {
     icon: Coins,
     title: 'Earn While You Build',
     desc: 'Credits system rewards quality contributions. Ship code, get likes, hit milestones, refer friends — all earn real platform credits.',
-    color: '#FCA311',
+    color: '#B45309',
+    span: 'lg:col-span-2',
   },
   {
     icon: Lightbulb,
     title: 'Ideas → MVP Pipeline',
     desc: 'Drop startup ideas on the Ideas Board. Get AI market scoring, find technical co-founders, and receive investment from the community.',
-    color: '#A78BFA',
+    color: '#D9410F',
+    span: 'lg:col-span-2',
   },
   {
     icon: Handshake,
     title: 'Smart Collaboration',
     desc: 'AI-powered collab matching finds developers with complementary skills. Open a collab request, and earn bonus credits when you build together.',
-    color: '#34D399',
+    color: '#0B7A45',
+    span: 'lg:col-span-2',
   },
   {
     icon: Shield,
     title: 'Built for Developers',
     desc: 'Markdown support, code block syntax highlighting, GitHub integration, tech stack tags, developer levels — everything you expect, nothing you don\'t.',
-    color: '#F87171',
+    color: '#0F766E',
+    span: 'lg:col-span-6',
+    wide: true,
   },
 ]
 
@@ -363,33 +332,41 @@ const TESTIMONIALS = [
   { name: 'Jordan K.', role: 'Senior Backend Engineer', text: 'Finally a social platform that speaks dev. Code blocks with proper syntax highlighting, AI code reviews, and zero corporate fluff. This is where I hang out now.' },
 ]
 
+const FOOTER_PRODUCT = [
+  { to: '/feed', label: 'Feed' },
+  { to: '/explore', label: 'Explore' },
+  { to: '/ideas', label: 'Ideas Board' },
+  { to: '/credits', label: 'Credits' },
+]
+
 export default function Landing() {
   const [showDownload, setShowDownload] = useState(false)
 
   return (
-    <div className="min-h-screen overflow-hidden" style={{ background: '#000000' }}>
+    <div className="min-h-screen overflow-x-clip bg-bg text-text-primary">
 
       {/* ── HEADER ── */}
-      <header className="relative z-30 border-b border-border/50 backdrop-blur-xl"
-        style={{ background: 'rgba(0,0,0,0.8)' }}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-          <Link to="/">
+      <header className="sticky top-0 z-40 border-b border-border bg-bg">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-5">
+          <Link to="/" aria-label="DevSocio home">
             <DevSocioLogo size="md" />
           </Link>
 
-          <nav className="hidden items-center gap-6 text-sm font-medium text-text-muted sm:flex">
-            <a href="#features" className="hover:text-white transition-colors">Features</a>
-            <a href="#how-it-works" className="hover:text-white transition-colors">How It Works</a>
-            <a href="#community" className="hover:text-white transition-colors">Community</a>
+          <nav className="hidden items-center gap-7 text-sm font-medium text-text-secondary md:flex" aria-label="Landing">
+            <a href="#features" className="hover:text-primary transition-colors">Features</a>
+            <a href="#how-it-works" className="hover:text-primary transition-colors">How It Works</a>
+            <a href="#community" className="hover:text-primary transition-colors">Community</a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             {/* Download button + popup */}
             <div className="relative">
               <button
                 onClick={() => setShowDownload((v) => !v)}
-                className="hidden items-center gap-1.5 text-sm font-medium text-text-muted hover:text-primary sm:inline-flex transition-colors"
+                className="hidden items-center gap-1.5 rounded-btn px-2.5 py-2 text-sm font-medium text-text-secondary hover:bg-surface-2 hover:text-primary sm:inline-flex transition-colors"
                 aria-label="Download app"
+                aria-haspopup="dialog"
+                aria-expanded={showDownload}
               >
                 <Download size={14} />
                 Download
@@ -398,12 +375,12 @@ export default function Landing() {
             </div>
             <Link
               to="/login"
-              className="hidden text-sm font-medium text-text-muted hover:text-white transition-colors sm:inline"
+              className="hidden rounded-btn px-2.5 py-2 text-sm font-medium text-text-secondary hover:bg-surface-2 hover:text-primary transition-colors sm:inline-flex"
             >
               Log in
             </Link>
             <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-              <Link to="/signup" className="btn-primary px-5 py-2 text-sm">
+              <Link to="/signup" className="btn-primary !px-5 !py-2 text-sm">
                 Join Free
               </Link>
             </motion.div>
@@ -413,128 +390,106 @@ export default function Landing() {
 
       <main>
         {/* ── HERO ── */}
-        <section className="relative mx-auto max-w-7xl px-5 pb-24 pt-16 sm:pt-28">
-          {/* Animated background: grid + drifting blobs */}
+        <section className="relative mx-auto max-w-7xl px-5 pb-16 pt-14 sm:pt-20">
           <HeroBackground />
 
-          {/* Floating code particles */}
-          <FloatingParticles />
-
-          <div className="relative mx-auto max-w-4xl text-center">
-            {/* Live badge */}
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-sm font-semibold text-primary"
-            >
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-              </span>
-              Now in Public Beta — Join developers worldwide
-            </motion.div>
-
-            {/* Main headline — each letter lifts individually on hover */}
-            <h1 className="mt-6 overflow-visible font-display text-5xl font-extrabold leading-[1.06] tracking-tight sm:text-6xl lg:text-7xl">
-              <span className="text-white">
-                <AnimatedHeadline text="The social network " />
-              </span>
-              <br className="hidden sm:block" />
-              <span
-                className="relative inline-block"
-                style={{
-                  background: 'linear-gradient(135deg, #FCA311 0%, #FDB340 50%, #E8920A 100%)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                  backgroundClip: 'text',
-                }}
+          <div className="relative grid items-center gap-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10">
+            <div className="text-center lg:text-left">
+              {/* Live badge */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-text-secondary shadow-card"
               >
-                <AnimatedHeadline text="built for developers" />
-              </span>
-              <span className="relative inline-block text-white ml-1">
-                <AnimatedHeadline text="who ship." />
-              </span>
-              <br className="sm:hidden" />
-            </h1>
-
-            {/* Decorative glow behind the headline (doesn't affect text rendering) */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute left-1/2 top-24 -z-10 h-40 w-[600px] -translate-x-1/2 opacity-30 sm:top-28"
-              style={{ background: 'radial-gradient(ellipse, #FCA311 0%, transparent 70%)' }}
-            />
-
-            {/* Subtitle */}
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.14, duration: 0.5 }}
-              className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-muted sm:text-xl"
-            >
-              Share your code, get AI-powered feedback, find collaborators,
-              and earn credits — all on a platform that actually understands{' '}
-              <span className="font-mono text-primary">developers</span>.
-            </motion.p>
-
-            {/* CTAs */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2, duration: 0.5 }}
-              className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center"
-            >
-              <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
-                <Link
-                  to="/signup"
-                  className="btn inline-flex items-center gap-2 rounded-btn bg-primary px-8 py-4 text-base font-bold text-black shadow-glow"
-                >
-                  <Rocket size={18} /> Join DevSocio — It's Free
-                </Link>
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
+                </span>
+                Now in Public Beta — Join developers worldwide
               </motion.div>
-              <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                <Link
-                  to="/login"
-                  className="btn-ghost inline-flex items-center gap-2 px-8 py-4 text-base group"
-                >
-                  Sign in <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-                </Link>
-              </motion.div>
-            </motion.div>
 
-            {/* Social proof avatars */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.3 }}
-              className="mt-10 flex flex-col items-center gap-3 sm:flex-row sm:justify-center"
-            >
-              <div className="flex -space-x-2.5">
-                {[
-                  'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev1&backgroundColor=FCA311',
-                  'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev2&backgroundColor=14213D',
-                  'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev3&backgroundColor=FCA311',
-                  'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev4&backgroundColor=1A2B4E',
-                  'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev5&backgroundColor=FCA311',
-                ].map((url, i) => (
-                  <img
-                    key={i}
-                    src={url}
-                    alt=""
-                    className="h-9 w-9 rounded-full border-2"
-                    style={{ borderColor: '#000000' }}
-                  />
-                ))}
-              </div>
-              <p className="text-sm text-text-muted">
-                <span className="font-bold text-white">1,200+</span> developers already building in public
-              </p>
-            </motion.div>
+              {/* Main headline */}
+              <h1 className="mt-6 font-display text-[2.6rem] font-extrabold leading-[1.04] tracking-tight text-text-primary sm:text-6xl lg:text-[4.1rem]">
+                The social network for{' '}
+                <span className="relative inline-block text-primary">
+                  <span className="ink-underline">developers</span>
+                </span>{' '}
+                who ship.
+              </h1>
+
+              {/* Subtitle */}
+              <motion.p
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.14, duration: 0.5 }}
+                className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-text-secondary sm:text-lg lg:mx-0"
+              >
+                Share your code, get AI-powered feedback, find collaborators,
+                and earn credits — all on a platform that actually understands{' '}
+                <span className="font-mono text-sm text-primary">developers</span>.
+              </motion.p>
+
+              {/* CTAs */}
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2, duration: 0.5 }}
+                className="mt-9 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start"
+              >
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    to="/signup"
+                    className="btn-primary !px-7 !py-3.5 text-base"
+                  >
+                    <Rocket size={18} /> Join DevSocio — It's Free
+                  </Link>
+                </motion.div>
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    to="/login"
+                    className="btn-ghost !px-7 !py-3.5 text-base group"
+                  >
+                    Sign in <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                  </Link>
+                </motion.div>
+              </motion.div>
+
+              {/* Social proof avatars */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.3 }}
+                className="mt-9 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start"
+              >
+                <div className="flex -space-x-2.5">
+                  {[
+                    'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev1&backgroundColor=EDF0FE',
+                    'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev2&backgroundColor=E9E4DA',
+                    'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev3&backgroundColor=FFF0EA',
+                    'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev4&backgroundColor=E6F4EC',
+                    'https://api.dicebear.com/7.x/pixel-art/svg?seed=dev5&backgroundColor=EDF0FE',
+                  ].map((url, i) => (
+                    <img
+                      key={i}
+                      src={url}
+                      alt=""
+                      className="h-9 w-9 rounded-full border-2 border-bg bg-surface-2 object-cover"
+                    />
+                  ))}
+                </div>
+                <p className="text-sm text-text-muted">
+                  <span className="font-bold text-text-primary">1,200+</span> developers already building in public
+                </p>
+              </motion.div>
+            </div>
+
+            <HeroPreview />
           </div>
         </section>
 
         {/* ── STATS ── */}
-        <section className="mx-auto max-w-5xl px-5 py-12">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <section className="border-y border-border bg-surface">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 divide-x divide-border px-5 py-4 sm:grid-cols-4">
             <StatCard value="1200" suffix="+" label="Active Developers" delay={0} />
             <StatCard value="3500" suffix="+" label="Posts Shared" delay={0.05} />
             <StatCard value="850" suffix="+" label="Startup Ideas" delay={0.1} />
@@ -542,44 +497,56 @@ export default function Landing() {
           </div>
         </section>
 
-        {/* ── FEATURES ── */}
-        <section id="features" className="mx-auto max-w-7xl px-5 py-20">
+        {/* ── FEATURES (bento grid) ── */}
+        <section id="features" className="mx-auto max-w-7xl scroll-mt-20 px-5 py-20">
           <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
             <span className="section-badge">
               <Zap size={12} /> Why DevSocio
             </span>
-            <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
               Everything you need to{' '}
-              <span style={{ color: '#FCA311' }}>build in public</span>
+              <span className="ink-underline">build in public</span>
             </h2>
-            <p className="mt-3 text-text-muted">
+            <p className="mt-3 text-text-secondary">
               From day-one portfolio building to finding your next co-founder — we've got you covered.
             </p>
           </motion.div>
 
-          <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
             {FEATURES.map((f, i) => (
               <motion.div
                 key={f.title}
-                {...fadeUp(i * 0.07)}
-                whileHover={{ y: -4, scale: 1.01 }}
-                className="group card cursor-default transition-all duration-300"
-                style={{ '--feature-color': f.color }}
+                {...fadeUp(i * 0.06)}
+                whileHover={{ y: -3 }}
+                className={`card flex flex-col transition-all duration-300 hover:border-primary/30 hover:shadow-card-hover ${f.span} ${
+                  f.wide ? 'sm:flex-row sm:items-center sm:gap-6' : ''
+                }`}
               >
-                <span
-                  className="grid h-12 w-12 place-items-center rounded-xl"
-                  style={{
-                    background: `${f.color}18`,
-                    border: `1px solid ${f.color}30`,
-                    boxShadow: `0 0 20px -8px ${f.color}60`,
-                  }}
-                >
-                  <f.icon size={22} style={{ color: f.color }} />
-                </span>
-                <h3 className="mt-4 font-display text-lg font-bold text-white">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-text-muted">{f.desc}</p>
+                <div className={f.wide ? 'flex items-center gap-4 sm:w-1/2' : ''}>
+                  <span
+                    className="grid h-12 w-12 shrink-0 place-items-center rounded-xl"
+                    style={{
+                      background: `${f.color}14`,
+                      border: `1px solid ${f.color}30`,
+                      color: f.color,
+                    }}
+                  >
+                    <f.icon size={22} />
+                  </span>
+                  <h3 className={`font-display text-lg font-bold text-text-primary ${f.wide ? 'sm:mt-0' : 'mt-4'}`}>{f.title}</h3>
+                </div>
+                <p className={`text-sm leading-relaxed text-text-secondary ${f.wide ? 'mt-2 sm:mt-0 sm:flex-1' : 'mt-2 flex-1'}`}>
+                  {f.desc}
+                </p>
+                {f.large && (
+                  <div className="mt-4 flex flex-wrap gap-1.5">
+                    {['Code Snippet', 'Project Showcase', 'Dev Meme', 'Question / Help'].map((t) => (
+                      <span key={t} className="pill border border-border bg-surface-2 text-text-secondary">{t}</span>
+                    ))}
+                  </div>
+                )}
                 <div
-                  className="mt-4 h-0.5 w-0 rounded-full transition-all duration-500 group-hover:w-full"
+                  className="mt-4 h-0.5 w-8 rounded-full transition-all duration-500 group-hover:w-full"
                   style={{ background: f.color }}
                 />
               </motion.div>
@@ -588,61 +555,48 @@ export default function Landing() {
         </section>
 
         {/* ── HOW IT WORKS ── */}
-        <section id="how-it-works" className="relative mx-auto max-w-7xl px-5 py-20">
-          {/* Decorative glow */}
-          <div
-            className="pointer-events-none absolute right-0 top-1/2 -z-10 h-96 w-96 -translate-y-1/2 opacity-10"
-            style={{ background: 'radial-gradient(closest-side, #FCA311, transparent)' }}
-          />
+        <section id="how-it-works" className="scroll-mt-20 border-y border-border bg-surface">
+          <div className="mx-auto max-w-7xl px-5 py-20">
+            <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
+              <span className="section-badge">
+                <Star size={12} /> How It Works
+              </span>
+              <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+                Start shipping in <span className="ink-underline">four steps</span>
+              </h2>
+            </motion.div>
 
-          <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
-            <span className="section-badge">
-              <Star size={12} /> How It Works
-            </span>
-            <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              Start shipping in <span style={{ color: '#FCA311' }}>four steps</span>
-            </h2>
-          </motion.div>
-
-          <div className="mt-14 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {HOW_IT_WORKS.map((h, i) => (
-              <motion.div
-                key={h.step}
-                {...fadeUp(i * 0.08)}
-                className="relative text-center"
-              >
-                {/* Step number */}
-                <div className="relative inline-block">
-                  <span
-                    className="font-display text-6xl font-extrabold"
-                    style={{ color: 'rgba(252,163,17,0.15)' }}
-                  >
-                    {h.step}
-                  </span>
-                  {i < HOW_IT_WORKS.length - 1 && (
-                    <div
-                      className="absolute right-0 top-1/2 hidden -translate-y-1/2 translate-x-full lg:block"
-                      style={{ width: 40 }}
-                    >
-                      <ArrowRight size={18} className="text-primary/30 mx-auto" />
-                    </div>
-                  )}
-                </div>
-                <h3 className="mt-2 font-display text-lg font-bold text-white">{h.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-text-muted">{h.desc}</p>
-              </motion.div>
-            ))}
+            <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-4">
+              {HOW_IT_WORKS.map((h, i) => (
+                <motion.div
+                  key={h.step}
+                  {...fadeUp(i * 0.08)}
+                  className="relative rounded-card border border-border bg-bg p-6"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-4xl font-extrabold tracking-tight text-primary/30">
+                      {h.step}
+                    </span>
+                    {i < HOW_IT_WORKS.length - 1 && (
+                      <ArrowRight size={18} className="hidden text-border lg:block" aria-hidden="true" />
+                    )}
+                  </div>
+                  <h3 className="mt-4 font-display text-base font-bold text-text-primary">{h.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-text-secondary">{h.desc}</p>
+                </motion.div>
+              ))}
+            </div>
           </div>
         </section>
 
         {/* ── POST TYPES SHOWCASE ── */}
         <section className="mx-auto max-w-7xl px-5 py-20">
           <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
               Six ways to post.{' '}
-              <span style={{ color: '#FCA311' }}>AI superpowers</span> on every one.
+              <span className="ink-underline">AI superpowers</span> on every one.
             </h2>
-            <p className="mt-3 text-text-muted">
+            <p className="mt-3 text-text-secondary">
               Each post type gets its own AI analysis — code quality, humor score, market viability, or readability.
             </p>
           </motion.div>
@@ -654,20 +608,20 @@ export default function Landing() {
                 <motion.div
                   key={p.type}
                   {...fadeUp(i * 0.05)}
-                  whileHover={{ x: 4 }}
-                  className="card flex items-start gap-3 transition-all duration-200"
+                  whileHover={{ y: -2 }}
+                  className="card flex items-start gap-3 transition-all duration-200 hover:border-primary/30"
                 >
                   <span
                     className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-                    style={{ backgroundColor: `${tint}18`, color: tint, border: `1px solid ${tint}25` }}
+                    style={{ backgroundColor: `${tint}14`, color: tint, border: `1px solid ${tint}30` }}
                   >
                     <Icon size={20} />
                   </span>
                   <div>
-                    <p className="font-semibold text-sm text-white">{p.type}</p>
+                    <p className="font-semibold text-sm text-text-primary">{p.type}</p>
                     <p className="text-xs text-text-muted mt-0.5">{p.ai}</p>
                   </div>
-                  <ArrowRight size={14} className="ml-auto mt-1 shrink-0 text-primary/40" />
+                  <ArrowRight size={14} className="ml-auto mt-1 shrink-0 text-text-muted" aria-hidden="true" />
                 </motion.div>
               )
             })}
@@ -675,45 +629,45 @@ export default function Landing() {
         </section>
 
         {/* ── TESTIMONIALS ── */}
-        <section id="community" className="mx-auto max-w-7xl px-5 py-20">
-          <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
-            <span className="section-badge">
-              <Heart size={12} /> Developer Love
-            </span>
-            <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              What developers are <span style={{ color: '#FCA311' }}>saying</span>
-            </h2>
-          </motion.div>
+        <section id="community" className="scroll-mt-20 border-y border-border bg-surface">
+          <div className="mx-auto max-w-7xl px-5 py-20">
+            <motion.div {...fadeUp()} className="mx-auto max-w-2xl text-center">
+              <span className="section-badge">
+                <Heart size={12} /> Developer Love
+              </span>
+              <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">
+                What developers are <span className="ink-underline">saying</span>
+              </h2>
+            </motion.div>
 
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {TESTIMONIALS.map((t, i) => (
-              <motion.div
-                key={t.name}
-                {...fadeUp(i * 0.08)}
-                whileHover={{ y: -3 }}
-                className="card relative transition-all duration-300"
-              >
-                {/* Orange accent */}
-                <div className="mb-4 flex gap-1">
-                  {[...Array(5)].map((_, j) => (
-                    <Star key={j} size={12} fill="#FCA311" className="text-primary" />
-                  ))}
-                </div>
-                <p className="text-sm leading-relaxed text-text-secondary italic">"{t.text}"</p>
-                <div className="mt-4 flex items-center gap-3 border-t border-border pt-4">
-                  <div
-                    className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-black text-xs font-bold"
-                    style={{ background: 'linear-gradient(135deg, #FCA311, #E8920A)' }}
-                  >
-                    {t.name[0]}
+            <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {TESTIMONIALS.map((t, i) => (
+                <motion.figure
+                  key={t.name}
+                  {...fadeUp(i * 0.08)}
+                  whileHover={{ y: -3 }}
+                  className="card flex flex-col transition-all duration-300 hover:border-primary/30"
+                >
+                  <div className="mb-4 flex gap-1 text-accent" aria-label="5 out of 5 stars">
+                    {[...Array(5)].map((_, j) => (
+                      <Star key={j} size={13} fill="currentColor" strokeWidth={0} />
+                    ))}
                   </div>
-                  <div>
-                    <p className="text-sm font-bold text-white">{t.name}</p>
-                    <p className="text-xs text-text-muted">{t.role}</p>
-                  </div>
-                </div>
-              </motion.div>
-            ))}
+                  <blockquote className="flex-1 text-sm leading-relaxed text-text-secondary">
+                    “{t.text}”
+                  </blockquote>
+                  <figcaption className="mt-5 flex items-center gap-3 border-t border-border pt-4">
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-xs font-bold text-paper">
+                      {t.name[0]}
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-text-primary">{t.name}</p>
+                      <p className="text-xs text-text-muted">{t.role}</p>
+                    </div>
+                  </figcaption>
+                </motion.figure>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -721,39 +675,35 @@ export default function Landing() {
         <section className="mx-auto max-w-5xl px-5 py-20">
           <motion.div
             {...fadeUp()}
-            className="relative overflow-hidden rounded-2xl p-10 text-center sm:p-16"
-            style={{
-              background: 'linear-gradient(135deg, #14213D 0%, #1A2B4E 50%, #14213D 100%)',
-              border: '1px solid rgba(252,163,17,0.25)',
-              boxShadow: '0 0 60px -20px rgba(252,163,17,0.3), inset 0 0 80px rgba(252,163,17,0.03)',
-            }}
+            className="relative overflow-hidden rounded-card bg-ink px-6 py-12 text-center text-paper sm:p-16"
           >
             {/* Decorative rings */}
-            <div className="absolute -top-20 -right-20 h-64 w-64 rounded-full border border-primary/10" />
-            <div className="absolute -bottom-28 -left-28 h-80 w-80 rounded-full border border-primary/8" />
+            <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full border border-white/10" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-28 -left-28 h-80 w-80 rounded-full border border-primary/30" aria-hidden="true" />
             <div
-              className="absolute inset-0 opacity-5"
-              style={{ background: 'radial-gradient(ellipse at center, #FCA311, transparent 70%)' }}
+              className="pointer-events-none absolute inset-0 opacity-70"
+              style={{ background: 'radial-gradient(ellipse at 80% 0%, rgba(39,67,240,0.35), transparent 60%)' }}
+              aria-hidden="true"
             />
 
             <div className="relative">
               <span className="section-badge mb-4 inline-flex">
                 <Users size={12} /> Join the community
               </span>
-              <h2 className="font-display text-3xl font-extrabold text-white sm:text-5xl">
+              <h2 className="font-display text-3xl font-extrabold tracking-tight text-paper sm:text-5xl">
                 Ready to build in public?
               </h2>
-              <p className="mx-auto mt-4 max-w-lg text-base text-text-muted">
+              <p className="mx-auto mt-4 max-w-lg text-base leading-relaxed text-white/70">
                 Join with a referral and you both get{' '}
-                <span className="font-bold text-primary">+150 credits</span> instantly.
+                <span className="font-bold text-white">+150 credits</span> instantly.
                 No credit card. No corporate BS. Just devs building together.
               </p>
 
-              <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-                <motion.div whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.97 }}>
+              <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                   <Link
                     to="/signup"
-                    className="btn inline-flex items-center gap-2 rounded-btn bg-primary px-8 py-3.5 text-base font-bold text-black shadow-glow"
+                    className="btn-primary !px-7 !py-3.5 text-base"
                   >
                     <Rocket size={18} /> Get Started Free
                   </Link>
@@ -761,7 +711,7 @@ export default function Landing() {
                 <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                   <Link
                     to="/explore"
-                    className="btn inline-flex items-center gap-2 rounded-btn border-2 border-primary/30 px-8 py-3.5 text-base font-semibold text-primary hover:bg-primary/10 transition-colors"
+                    className="btn inline-flex items-center gap-2 rounded-btn border border-white/25 px-7 py-3.5 text-base font-semibold text-paper hover:bg-white/10 transition-colors"
                   >
                     Explore Community <ArrowRight size={16} />
                   </Link>
@@ -769,28 +719,23 @@ export default function Landing() {
               </div>
 
               {/* Mobile ready badge + download */}
-              <div className="mt-8 flex flex-col items-center gap-4">
-                <motion.div
-                  initial={{ opacity: 0, y: 12 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  className="inline-flex items-center gap-3 rounded-xs border border-success/40 bg-success/10 px-4 py-2 text-sm text-success"
-                >
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+              <div className="mt-9 flex flex-col items-center gap-3">
+                <div className="inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm text-paper">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-success" />
                   </span>
                   Mobile version ready — download APK
-                </motion.div>
-                <DownloadApkButton />
+                </div>
+                <DownloadApkButton className="!border-white/20 !bg-white/5 !text-paper hover:!bg-white/10" />
               </div>
 
-              <p className="mt-6 text-xs text-text-muted">
-                <Check size={12} className="inline mr-1 text-primary" />
+              <p className="mt-6 text-xs text-white/60">
+                <Check size={12} className="inline mr-1 text-primary-soft" />
                 No credit card required ·{' '}
-                <Check size={12} className="inline mr-1 text-primary" />
+                <Check size={12} className="inline mr-1 text-primary-soft" />
                 Free forever tier ·{' '}
-                <Check size={12} className="inline mr-1 text-primary" />
+                <Check size={12} className="inline mr-1 text-primary-soft" />
                 Cancel anytime
               </p>
             </div>
@@ -799,19 +744,19 @@ export default function Landing() {
       </main>
 
       {/* ── FOOTER ── */}
-      <footer className="border-t border-border" style={{ background: '#000000' }}>
+      <footer className="border-t border-border bg-surface">
         <div className="mx-auto max-w-7xl px-5 py-14">
-          <div className="grid gap-8 sm:grid-cols-4">
-            <div className="sm:col-span-1">
+          <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2 lg:col-span-2">
               <DevSocioLogo size="md" />
-              <p className="mt-3 text-xs text-text-muted leading-relaxed max-w-[200px]">
+              <p className="mt-4 max-w-xs text-xs leading-relaxed text-text-muted">
                 Where developers live online. Share builds, find collaborators, get AI feedback — the social platform built for the global dev community.
               </p>
               <a
                 href="https://github.com/Sampath0411/Devsocio"
                 target="_blank"
                 rel="noreferrer"
-                className="mt-4 inline-flex items-center gap-2 text-xs text-text-muted hover:text-primary transition-colors"
+                className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-text-secondary hover:text-primary transition-colors"
               >
                 <GithubMark size={16} /> View on GitHub
               </a>
@@ -820,13 +765,8 @@ export default function Landing() {
             <div>
               <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Product</h4>
               <div className="mt-4 space-y-2.5">
-                {[
-                  { to: '/feed', label: 'Feed' },
-                  { to: '/explore', label: 'Explore' },
-                  { to: '/ideas', label: 'Ideas Board' },
-                  { to: '/credits', label: 'Credits' },
-                ].map((l) => (
-                  <Link key={l.to} to={l.to} className="block text-sm text-text-muted hover:text-primary transition-colors">
+                {FOOTER_PRODUCT.map((l) => (
+                  <Link key={l.to} to={l.to} className="block text-sm text-text-secondary hover:text-primary transition-colors">
                     {l.label}
                   </Link>
                 ))}
@@ -834,20 +774,19 @@ export default function Landing() {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Company</h4>
+              <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Explore</h4>
               <div className="mt-4 space-y-2.5">
-                <a href="#features" className="block text-sm text-text-muted hover:text-primary transition-colors">Features</a>
-                <a href="#community" className="block text-sm text-text-muted hover:text-primary transition-colors">Community</a>
-                <a href="https://github.com/Sampath0411/Devsocio" target="_blank" rel="noreferrer" className="block text-sm text-text-muted hover:text-primary transition-colors">GitHub</a>
-              </div>
-            </div>
-
-            <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-text-muted">Legal</h4>
-              <div className="mt-4 space-y-2.5">
-                <span className="block text-sm text-text-muted">Privacy Policy</span>
-                <span className="block text-sm text-text-muted">Terms of Service</span>
-                <span className="block text-sm text-text-muted">Code of Conduct</span>
+                <a href="#features" className="block text-sm text-text-secondary hover:text-primary transition-colors">Features</a>
+                <a href="#how-it-works" className="block text-sm text-text-secondary hover:text-primary transition-colors">How it works</a>
+                <a href="#community" className="block text-sm text-text-secondary hover:text-primary transition-colors">Community</a>
+                <a
+                  href="https://play.google.com/store/apps/details?id=com.devsocio.app"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block text-sm text-text-secondary hover:text-primary transition-colors"
+                >
+                  Android app
+                </a>
               </div>
             </div>
           </div>
@@ -856,8 +795,8 @@ export default function Landing() {
             <p className="text-xs text-text-muted">
               © {new Date().getFullYear()} DevSocio. Built by developers, for developers.
             </p>
-            <div className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
+            <div className="flex items-center gap-2">
+              <span className="live-dot" aria-hidden="true" />
               <span className="text-xs text-text-muted">All systems operational</span>
             </div>
           </div>

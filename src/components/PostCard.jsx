@@ -127,7 +127,7 @@ export default function PostCard({ post }) {
               {authorFounder
                 ? <FounderName>{post.author?.displayName}</FounderName>
                 : post.author?.displayName}
-              {authorFounder && <Crown size={14} fill="currentColor" className="text-[#FFD66B]" />}
+              {authorFounder && <Crown size={14} fill="currentColor" className="text-accent" />}
               {authorUser?.verified && <VerifiedTick size={14} />}
             </Link>
             {authorFounder && <FounderBadge />}
@@ -167,7 +167,7 @@ export default function PostCard({ post }) {
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-              <div role="menu" className="absolute right-0 z-20 mt-1 w-44 rounded-card border border-border bg-surface p-1.5 shadow-2xl">
+              <div role="menu" className="absolute right-0 z-20 mt-1 w-44 rounded-card border border-border bg-surface p-1.5 shadow-lift">
                 {canDelete && (
                   <>
                     <button onClick={removePost}
@@ -196,8 +196,7 @@ export default function PostCard({ post }) {
       </p>
 
       {post.code && (
-        <pre className="overflow-x-auto rounded-card border border-border p-4 font-mono text-[13px] leading-relaxed"
-          style={{ background: '#0D1628', color: '#FCA311' }}>
+        <pre className="overflow-x-auto rounded-card border border-border bg-ink p-4 font-mono text-[13px] leading-relaxed text-paper">
           <code>{cleanCode(post.code)}</code>
         </pre>
       )}
@@ -225,8 +224,7 @@ export default function PostCard({ post }) {
 
       {/* AI analysis (PRD §4) */}
       {post.aiAnalysis && (
-        <div className="rounded-card border border-primary/20 p-3"
-          style={{ background: 'rgba(252,163,17,0.05)' }}>
+        <div className="rounded-card border border-primary/20 bg-primary-tint/60 p-3">
           <div className="mb-1.5 flex items-center gap-2">
             <AIBadge />
             {post.memeScore != null && (
@@ -261,7 +259,7 @@ export default function PostCard({ post }) {
         <Link
           to={`/post/${post.postId}`}
           aria-label={`${post.commentsCount || 0} comments`}
-          className="flex items-center gap-1.5 rounded-input px-2.5 py-1.5 text-text-muted hover:bg-surface-2 hover:text-white transition-colors"
+          className="flex items-center gap-1.5 rounded-input px-2.5 py-1.5 text-text-muted hover:bg-surface-2 hover:text-text-primary transition-colors"
         >
           <MessageCircle size={17} /> <span>{post.commentsCount}</span>
         </Link>
@@ -283,7 +281,7 @@ export default function PostCard({ post }) {
           whileTap={{ scale: 0.88 }}
           onClick={() => toggleSave(post.postId)}
           className={`ml-auto rounded-input px-2.5 py-1.5 transition-colors ${
-            isSaved ? 'text-primary' : 'text-text-muted hover:bg-surface-2 hover:text-white'
+            isSaved ? 'text-primary' : 'text-text-muted hover:bg-surface-2 hover:text-text-primary'
           }`}
           aria-pressed={isSaved}
           aria-label="Save"
@@ -301,22 +299,21 @@ export default function PostCard({ post }) {
           className="fixed inset-0 z-50 flex items-center justify-center px-4"
           onClick={() => setRepostOpen(false)}
         >
-          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" />
+          <div className="absolute inset-0 bg-ink/50" />
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="relative z-10 w-full max-w-md space-y-3 rounded-2xl border border-border p-5 shadow-2xl"
-            style={{ background: 'linear-gradient(135deg, #14213D, #0D1628)' }}
+            className="relative z-10 w-full max-w-md space-y-3 rounded-card border border-border bg-surface p-5 shadow-lift"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-white">
+              <h3 className="flex items-center gap-1.5 font-display text-base font-bold text-text-primary">
                 <Repeat2 size={16} className="text-primary" /> Repost
               </h3>
               <button
                 onClick={() => setRepostOpen(false)}
                 aria-label="Close"
-                className="text-text-muted hover:text-white transition-colors"
+                className="text-text-muted hover:text-text-primary transition-colors"
               >
                 <X size={18} />
               </button>
@@ -328,8 +325,7 @@ export default function PostCard({ post }) {
               value={quote}
               onChange={(e) => setQuote(e.target.value)}
             />
-            <div className="rounded-card border border-border p-2.5 text-xs text-text-muted"
-              style={{ background: 'rgba(0,0,0,0.3)' }}>
+            <div className="rounded-card border border-border bg-surface-2 p-2.5 text-xs text-text-muted">
               <span className="font-bold text-text-secondary">@{post.author?.username}</span>
               {' '}· {(post.content || '').slice(0, 100)}
             </div>

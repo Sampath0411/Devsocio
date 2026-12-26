@@ -22,11 +22,10 @@ function ScoreRing({ score }) {
   return (
     <div
       className="grid h-14 w-14 shrink-0 place-items-center rounded-full text-sm font-bold"
-      style={{ background: `conic-gradient(#FCA311 ${pct}%, #1A2B4E ${pct}%)` }}
+      style={{ background: `conic-gradient(#2743F0 ${pct}%, #E9E4DA ${pct}%)` }}
     >
       <span
-        className="grid h-11 w-11 place-items-center rounded-full text-primary font-extrabold"
-        style={{ background: '#0D1628' }}
+        className="grid h-11 w-11 place-items-center rounded-full bg-surface text-text-primary font-extrabold shadow-card"
       >
         {valid ? safe.toFixed(1) : '—'}
       </span>
@@ -74,7 +73,7 @@ export function IdeaCard({ idea, onInvest, onCollab }) {
             {authorFounder
               ? <FounderName>@{idea.author?.username}</FounderName>
               : <>@{idea.author?.username}</>}
-            {authorFounder && <Crown size={11} fill="currentColor" className="text-[#FFD66B]" />}
+            {authorFounder && <Crown size={11} fill="currentColor" className="text-accent" />}
             {authorFounder && <FounderBadge />}
             <span>· {timeAgo(idea.createdAt) || 'now'}</span>
           </p>
@@ -251,7 +250,7 @@ export default function Ideas() {
             className={`pill border transition-all ${
               sort === s
                 ? 'border-primary bg-primary/15 text-primary shadow-glow-sm'
-                : 'border-border text-text-muted hover:border-primary/40 hover:text-white'
+                : 'border-border text-text-muted hover:border-primary/40 hover:text-text-primary'
             }`}>
             {s}
           </button>

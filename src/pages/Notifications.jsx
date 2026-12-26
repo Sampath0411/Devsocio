@@ -6,13 +6,14 @@ import { subscribeNotifications, markAllNotificationsRead } from '../lib/db'
 import { timeAgo } from '../lib/time'
 import { Heart, UserPlus, Handshake, MessageCircle, Coins, Bell, AtSign } from '../components/icons'
 
+// Tints tuned for AA contrast on the light paper surfaces.
 const ICON = {
-  like: { Icon: Heart, color: '#FCA311' },
-  follow: { Icon: UserPlus, color: '#FCA311' },
-  collab: { Icon: Handshake, color: '#22C55E' },
-  comment: { Icon: MessageCircle, color: '#60A5FA' },
-  mention: { Icon: AtSign, color: '#A78BFA' },
-  credits: { Icon: Coins, color: '#FCA311' },
+  like: { Icon: Heart, color: '#D9410F' },
+  follow: { Icon: UserPlus, color: '#2743F0' },
+  collab: { Icon: Handshake, color: '#0B7A45' },
+  comment: { Icon: MessageCircle, color: '#1A5FC4' },
+  mention: { Icon: AtSign, color: '#6D28D9' },
+  credits: { Icon: Coins, color: '#B45309' },
 }
 
 export default function Notifications() {
@@ -33,22 +34,30 @@ export default function Notifications() {
 
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <h1 className="mb-5 font-display text-xl font-bold text-white">Notifications</h1>
+      <div className="mb-5 flex items-end justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-text-primary">Notifications</h1>
+          <p className="mt-0.5 text-xs text-text-muted">Likes, follows, comments &amp; mentions</p>
+        </div>
+        {items.length > 0 && (
+          <span className="pill border border-border bg-surface text-text-secondary">
+            {items.length} total
+          </span>
+        )}
+      </div>
       {items.length === 0 ? (
         <EmptyState icon={Bell} title="No notifications yet — likes, follows and comments show up here." />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border divide-y divide-border"
-          style={{ background: 'linear-gradient(135deg, rgba(20,33,61,0.8), rgba(13,22,40,0.9))' }}>
+        <div className="overflow-hidden rounded-card border border-border bg-surface shadow-card divide-y divide-border">
           {items.map((n) => {
             const meta = ICON[n.type] || ICON.like
             const Icon = meta.Icon
             return (
               <div
                 key={n.id}
-                className={`flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-2/50 ${
-                  !n.read ? 'border-l-2 border-primary' : ''
+                className={`flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-2/60 ${
+                  !n.read ? 'border-l-2 border-l-primary bg-primary-tint/40' : ''
                 }`}
-                style={!n.read ? { background: 'rgba(252,163,17,0.04)' } : {}}
               >
                 <span
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
@@ -62,12 +71,12 @@ export default function Notifications() {
                     n.actor.username ? (
                       <Link
                         to={`/profile/${n.actor.username}`}
-                        className="font-bold text-white hover:text-primary transition-colors"
+                        className="font-bold text-text-primary hover:text-primary transition-colors"
                       >
                         {n.actor.displayName}{' '}
                       </Link>
                     ) : (
-                      <span className="font-bold text-white">{n.actor.displayName || 'Developer'} </span>
+                      <span className="font-bold text-text-primary">{n.actor.displayName || 'Developer'} </span>
                     )
                   )}
                   <span className={n.actor ? 'text-text-muted' : 'text-text-secondary'}>{n.text}</span>
